@@ -437,7 +437,7 @@ const DKD_DESC_ITEMS = ["Target", "Hasil Aktual", "Rasio Dekidaka", "Selisih", "
 const DKD_MAINT_ITEMS = ["Abnormality", "Cleaning Nozzle", "Ganti tip", "Ganti Box", "Dandori", "MP"];
 const DKD_ROWS_PER_BLOCK = DKD_DESC_ITEMS.length;
 const DKD_TOTAL_BLOCKS = 11;
-const DKD_BUILD = "20261125d";   // samakan dengan DEKI_VER di assets/dashboard-line.js dan --dkd-css-build di style.css
+const DKD_BUILD = "20261207c";   // samakan dengan DEKI_VER di assets/dashboard-line.js dan --dkd-css-build di style.css
 const DKD_CYCLE_ROWS_COUNT = 5;
 const DKD_TIME_TABLE = {
   1:  { senKam1: ["07:15", "08:00"], jumat1: ["07:15", "08:00"], shift2: ["19:40", "20:30"] },
@@ -918,7 +918,11 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
     repairPartNoModelMap: {},
     repairModelOptions: [],   // daftar Model line ini (Master Data NG Inline)
     repairLogRows: [],
-    repairForm: { tanggal: localDateStr(new Date()), jam: localTimeStr(new Date()), part_number: "", qty: "", kategori_repair: "", ok_ng: "" },
+    repairForm: { tanggal: localDateStr(new Date()), jam: localTimeStr(new Date()), part_number: "", qty: "", qty_part: "", kategori_repair: "", ok_ng: "" },
+    // Konteks blok jam kalau form Repair dibuka dari kolom Repair di Input
+    // Produksi per jam (lihat pjBukaRepair). Isinya {label, part, tanggal,
+    // jam, minIso, maxIso}. null = Repair diisi seperti biasa (jam sekarang).
+    rpBatas: null,
     repairModalOpen: false, repairModalPoint: null, repairSaving: false,
     repairPartLocked: false, repairPartHint: "",
     editingRepairId: null,
@@ -1118,6 +1122,10 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
         };
         this.$watch("productionRows", isiUlangForm);
         this.$watch("nonProduksiRows", isiUlangForm);
+        // Keluar dari tab Repair -> konteks blok jam dari kolom Repair
+        // dilepas, supaya Repair yang diisi biasa nanti tidak terkunci di
+        // jam blok yang sudah lewat.
+        this.$watch("tab", (t) => { if (t !== "repair") this.rpBatas = null; });
         this.$watch("tandemVariant", () => {
           // Ganti varian tandem -> data performance lama sudah tidak relevan
           // (beda stasiun). Reset status "loaded" supaya diambil ulang saat
@@ -1759,24 +1767,34 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
       const rows = data || [];
       let ngInlineByRow = {};
       let downtimeByRow = {};
+      let repairByRow = {};
       if (rows.length) {
         const waktuList = rows.map((r) => new Date(r.waktu_awal).getTime()).filter((t) => !Number.isNaN(t));
         if (waktuList.length) {
           // Rentang hari produksi yang tercakup 500 baris terakhir.
           const dari = localDateStr(new Date(Math.min(...waktuList) - 7 * 60 * 60 * 1000));
           const sampai = localDateStr(new Date(Math.max(...waktuList) - 7 * 60 * 60 * 1000));
-          const [ngRows, dtRows] = await Promise.all([
+          const [ngRows, dtRows, rpRows] = await Promise.all([
             ambilNgInlineHariProduksi(supabaseClient, machineKey, dari, sampai),
             ambilDowntimeUntukBaris(supabaseClient, machineKey, rows),
+            ambilRepairUntukBaris(supabaseClient, machineKey, rows),
           ]);
           ngInlineByRow = cocokkanNgKeBarisProduksi(ngRows, rows).byRow;
           downtimeByRow = cocokkanDowntimeKeBaris(rows, dtRows);
+          repairByRow = cocokkanRepairKeBaris(rows, rpRows);
         }
       }
+      // Repair per baris produksi DIHITUNG dari repair_log, aturannya sama
+      // dengan Downtime. Kolom production_log.repair tidak dibuang: dia
+      // tetap dipakai sebagai cadangan untuk baris LAMA yang angkanya dulu
+      // diketik tangan di kolom Repair, dan tetap ikut diperbarui setiap
+      // ada repair baru (lihat syncRepairKeProduksi) supaya dashboard dan
+      // spreadsheet membaca angka yang sama.
       this.productionRows = rows.map((r) => ({
         ...r,
         ngInlineQty: ngInlineByRow[r.id] || 0,
         downtime_menit: Math.round(totalMenitDowntime(downtimeByRow[r.id])),
+        repairPcs: Math.round(totalPcsRepair(repairByRow[r.id])),
       }));
     },
     // Diklik dari angka Downtime di tabel Riwayat — loncat ke tab Downtime,
@@ -1850,12 +1868,20 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
       const downtimeByRow = cocokkanDowntimeKeBaris(data || [], dtRows);
       const downtimeFor = (row) => totalMenitDowntime(downtimeByRow[row.id]);
 
+      // Repair per baris (kolom "REPAIR") juga dihitung dari repair_log --
+      // alasannya sama dengan Downtime: sejak kolom Repair di Input
+      // Produksi jadi hanya-baca, yang mengisi angkanya adalah form Repair,
+      // bukan ketikan tangan. Kolom production_log.repair dipakai sebagai
+      // cadangan untuk baris lama yang belum punya catatan repair_log.
+      const rpRows = await ambilRepairUntukBaris(supabaseClient, machineKey, data || []);
+      const repairByRow = cocokkanRepairKeBaris(data || [], rpRows);
+
       this.perfDayRows = (data || [])
         .map((r) => ({
           ...r,
           downtime_menit: Math.round(downtimeFor(r)),
           ngInlineQty: ngInlineByRow[r.id] || 0,
-          repairQty: Number(r.repair) || 0,
+          repairQty: Math.round(totalPcsRepair(repairByRow[r.id])) || Number(r.repair) || 0,
         }))
         .sort((a, b) => {
           const s = String(a.stasiun || "").localeCompare(String(b.stasiun || ""));
@@ -3540,21 +3566,25 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
       // menulis 0 terus walau Rekap Downtime ada isinya.
       let ngByRow = {};
       let dtByRow = {};
+      let rpByRow = {};
       if (prodRows.length) {
         const dari = localDateStr(new Date(bounds.start.getTime() - 7 * 60 * 60 * 1000));
         const sampai = localDateStr(new Date(bounds.end.getTime() - 7 * 60 * 60 * 1000));
-        const [ngRows, dtRows] = await Promise.all([
+        const [ngRows, dtRows, rpRows] = await Promise.all([
           ambilNgInlineHariProduksi(supabaseClient, machineKey, dari, sampai),
           ambilDowntimeUntukBaris(supabaseClient, machineKey, prodRows),
+          ambilRepairUntukBaris(supabaseClient, machineKey, prodRows),
         ]);
         ngByRow = cocokkanNgKeBarisProduksi(ngRows, prodRows).byRow;
         dtByRow = cocokkanDowntimeKeBaris(prodRows, dtRows);
+        rpByRow = cocokkanRepairKeBaris(prodRows, rpRows);
       }
 
       const prod = prodRows.map((r) => ({
         ...r,
         ngInlineQty: ngByRow[r.id] || 0,
         downtime_menit: Math.round(totalMenitDowntime(dtByRow[r.id])),
+        repairPcs: Math.round(totalPcsRepair(rpByRow[r.id])),
         _tipe: "produksi",
       }));
       const nonProd = (nonProdRes.data || []).map((r) => ({ ...r, _tipe: "nonproduksi" }));
@@ -3574,7 +3604,7 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
         "Qty": row._tipe === "produksi" ? (row.qty ?? "") : "",
         "MP": row._tipe === "produksi" ? (row.manpower ?? "") : "",
         "NG Inline": row._tipe === "produksi" ? (row.ngInlineQty ?? 0) : "",
-        "Repair": row._tipe === "produksi" ? (row.repair ?? "") : "",
+        "Repair": row._tipe === "produksi" ? (row.repairPcs ? row.repairPcs : (row.repair ?? "")) : "",
         "Dandori (menit)": row._tipe === "produksi" ? (row.dandori_menit ?? 0) : "",
         "Downtime (menit)": row._tipe === "produksi" ? (row.downtime_menit ?? 0) : "",
         "Break (menit)": row._tipe === "produksi" ? (row.break_menit ?? 0) : "",
@@ -3646,7 +3676,8 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
         "Point": row.point_label || "-",
         "Model": this.repairPartNoModelMap[row.part_number] || "-",
         "Part No": row.part_number || "-",
-        "Qty": row.qty ?? "",
+        "Qty Repair Point": row.qty ?? "",
+        "Qty Repair Part": row.qty_part ?? "",
         "Kategori Repair": row.kategori_repair || "-",
         "OK/NG": row.ok_ng || "-",
       }));
@@ -4445,7 +4476,12 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
         o.id = r.id; o.waktu = new Date(r.waktu_awal).getTime();
         o.awal = this.pjHHMM(new Date(r.waktu_awal)); o.akhir = this.pjHHMM(new Date(r.waktu_akhir));
         o.awalTgl = this.pjIso(new Date(r.waktu_awal)); o.akhirTgl = this.pjIso(new Date(r.waktu_akhir));
-        o.kat = "0"; o.part = r.part_number || ""; o.qty = r.qty ?? ""; o.repair = r.repair ?? "";
+        o.kat = "0"; o.part = r.part_number || ""; o.qty = r.qty ?? "";
+        // Kolom Repair sekarang HANYA-BACA, sama seperti Downtime: angkanya
+        // dihitung dari repair_log (Qty Repair Part). Kalau baris itu belum
+        // punya catatan Repair sama sekali, dipakai angka lama di kolom
+        // production_log.repair -- data yang sudah terinput jangan hilang.
+        o.repair = r.repairPcs ? r.repairPcs : (r.repair ?? "");
         o.dandori = r.dandori_menit || ""; o.downtime = r.downtime_menit || ""; o.asliExtra = e;
         return o;
       });
@@ -4712,6 +4748,35 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
       // tinggi halamannya sudah dihitung ulang.
       this.$nextTick(() => requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "smooth" })));
     },
+    // Kolom Repair diklik -> pindah ke tab Repair, konteks blok jam baris itu
+    // dibawa lewat rpBatas. Bedanya dengan Downtime: form Repair baru terbuka
+    // SETELAH operator mengetuk titik di model 3D (satu repair selalu menempel
+    // di satu titik), jadi di sini kita hanya menyiapkan konteksnya. Tanggal,
+    // Jam, dan Part No-nya diisi otomatis saat titiknya diketuk -- lihat
+    // openRepairPoint().
+    pjBukaRepair(b) {
+      if (!b || !b.id) { this.flash("Simpan dulu baris produksinya, Repair baru bisa diisi dari sini.", true); return; }
+      if (b.ubah) { this.flash("Masih ada perubahan yang belum disimpan di baris ini. Simpan dulu, ya.", true); return; }
+      if (b.kat === "3" || b.tabel === "dandori_log") {
+        this.flash("Baris Non-Produksi (Kat. 3) tidak bisa diisi Repair. Repair hanya menempel pada baris produksi.", true);
+        return;
+      }
+      if (!b.awal || !b.akhir) { this.flash("Jam blok di baris ini belum lengkap.", true); return; }
+      const a = this.pjWaktu(b.awal, false, b.awalTgl), z = this.pjWaktu(b.akhir, true, b.akhirTgl);
+      if (!a || !z || z <= a) { this.flash("Jam blok di baris ini belum benar.", true); return; }
+      this.rpBatas = {
+        label: this.pjHHMM(a) + " - " + this.pjHHMM(z),
+        part: b.part || "",
+        tanggal: this.pjIso(a),
+        jam: this.pjHHMM(a),
+        minIso: a.toISOString(),
+        maxIso: z.toISOString(),
+      };
+      this.tab = "repair";
+      this.flash("Blok " + this.rpBatas.label + " — ketuk titik yang di-repair di model 3D.");
+      this.$nextTick(() => requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "smooth" })));
+    },
+    batalBatasRepair() { this.rpBatas = null; },
     pjPosisi(ev, lebar, tinggi) {
       const r = ev.currentTarget.getBoundingClientRect();
       const left = Math.max(8, Math.min(r.left, window.innerWidth - lebar - 8));
@@ -6243,7 +6308,10 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
         // --- Baris: satu titik = satu baris ---
         const rows = log || [];
         const dipakai = new Set();
-        const pcs = (ls) => ls.reduce((t, r) => t + (Number(r.qty) || 0), 0);
+        // QTY REPAIR PART diambil dari kolom qty_part. Baris lama belum punya
+        // kolom itu, jadi dipakai Qty lama sebagai gantinya -- supaya angka
+        // rekap bulan-bulan sebelumnya tidak mendadak jadi nol.
+        const pcs = (ls) => ls.reduce((t, r) => t + (Number(r.qty_part == null || r.qty_part === "" ? r.qty : r.qty_part) || 0), 0);
         const okNg = (ls, v) => pcs(ls.filter((r) => String(r.ok_ng || "").toUpperCase() === v));
         // SATU BARIS = SATU AREA (Jig 1, Jig 2, ASSY, TIG & SPINNING, ...),
         // bukan satu titik. Kolom "Point" = BERAPA TITIK di area itu.
@@ -6820,7 +6888,16 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
       if (document.documentElement.classList.contains("repair-solo")) return; // tampilan Dashboard Line: hanya lihat
       this.editingRepairId = null;
       this.repairModalPoint = point;
-      this.repairForm = { tanggal: hariProduksiStr(new Date()), jam: localTimeStr(new Date()), part_number: "", qty: "", kategori_repair: "", ok_ng: "" };
+      // Dibuka dari kolom Repair di Input Produksi -> Tanggal & Jam diambil
+      // dari blok jam baris itu (rpBatas), bukan jam sekarang. Part No tetap
+      // dicari otomatis oleh syncRepairPartFromProduction() di bawah, jadi
+      // pasti cocok dengan baris produksi yang bersangkutan.
+      const bt = this.rpBatas;
+      this.repairForm = {
+        tanggal: bt ? bt.tanggal : hariProduksiStr(new Date()),
+        jam: bt ? bt.jam : localTimeStr(new Date()),
+        part_number: "", qty: "", qty_part: "", kategori_repair: "", ok_ng: "",
+      };
       this.repairPartLocked = false; this.repairPartHint = "";
       this.repairModalOpen = true;
       this.syncRepairPartFromProduction();
@@ -6829,7 +6906,7 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
       const point = this.repairPoints.find((p) => p.id === row.point_id) || { id: row.point_id, label: row.point_label };
       this.editingRepairId = row.id;
       this.repairModalPoint = point;
-      this.repairForm = { tanggal: row.tanggal, jam: row.jam || localTimeStr(new Date()), part_number: row.part_number || "", qty: row.qty, kategori_repair: row.kategori_repair, ok_ng: row.ok_ng || "" };
+      this.repairForm = { tanggal: row.tanggal, jam: row.jam || localTimeStr(new Date()), part_number: row.part_number || "", qty: row.qty, qty_part: row.qty_part == null ? "" : row.qty_part, kategori_repair: row.kategori_repair, ok_ng: row.ok_ng || "" };
       this.repairModalOpen = true;
     },
     // Jam diubah: kalau waktu kejadiannya jadi di masa depan, berarti yang dimaksud hari produksi sebelumnya
@@ -6882,22 +6959,85 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
       this.repairPartLocked = true;
       this.repairPartHint = `Otomatis dari Input Produksi jam ${this.repairForm.jam} (${prod.part_number}).`;
     },
+    // Kolom production_log.repair disetel ulang dari repair_log untuk baris
+    // produksi yang memuat jam kejadian itu.
+    //
+    // Perlu, karena kolom Repair di Input Produksi per jam sudah tidak
+    // diketik tangan lagi: tanpa ini, kolom di tabel produksi akan diam di
+    // angka lama, dan semua yang membacanya LANGSUNG dari database
+    // (dashboard line, Dashboard Exhaust, kiriman ke Spreadsheet) ikut
+    // ketinggalan. Aturan penempelannya sama persis dengan Downtime:
+    // waktu_awal <= jam kejadian < waktu_akhir.
+    async syncRepairKeProduksi(tanggal, jam) {
+      const iso = waktuRepairIso(tanggal, jam);
+      if (!iso) return;
+      try {
+        const { data, error } = await supabaseClient.from("production_log")
+          .select("id, mesin, stasiun, waktu_awal, waktu_akhir")
+          .eq("mesin", machineKey)
+          .lte("waktu_awal", iso)
+          .gt("waktu_akhir", iso)
+          .order("waktu_awal", { ascending: false })
+          .limit(1);
+        if (error) throw error;
+        const baris = (data || [])[0];
+        if (!baris) return;   // repair di luar jam produksi: tidak ada baris yang perlu disetel
+        const rpRows = await ambilRepairUntukBaris(supabaseClient, machineKey, [baris]);
+        const byRow = cocokkanRepairKeBaris([baris], rpRows);
+        const total = Math.round(totalPcsRepair(byRow[baris.id]));
+        const { error: errUbah } = await supabaseClient.from("production_log")
+          .update({ repair: total }).eq("id", baris.id);
+        if (errUbah) throw errUbah;
+      } catch (err) {
+        // Angka di layar tetap benar (dihitung ulang dari repair_log), jadi
+        // kegagalan di sini tidak boleh membatalkan simpan Repair-nya.
+        console.warn("Gagal menyetel kolom Repair di Input Produksi:", err.message || err);
+      }
+    },
+    // Setelah Repair berubah: tabel produksi dimuat ulang supaya kolom
+    // Repair di Input Produksi per jam langsung ikut berubah. Baris yang
+    // sedang diketik dilindungi -- pjMuat() membangun ulang semua baris,
+    // jadi jangan dijalankan kalau masih ada perubahan yang belum tersimpan.
+    async segarkanRepairProduksi() {
+      await this.fetchProduction();
+      if (this.pjOpen && !this.pjDirty && !this.pjSibuk && !this.pjEdit) this.pjMuat();
+    },
     async submitRepairPoint() {
       const f = this.repairForm;
-      if (!f.tanggal || !f.jam || !f.part_number || !f.qty || Number(f.qty) <= 0 || !f.kategori_repair || !f.ok_ng) {
-        this.flash("Tanggal, Jam, Part No, Qty, Kategori Repair, dan OK/NG wajib diisi.", true); return;
+      if (!f.tanggal || !f.jam || !f.part_number || !f.qty || Number(f.qty) <= 0
+          || !f.qty_part || Number(f.qty_part) <= 0 || !f.kategori_repair || !f.ok_ng) {
+        this.flash("Tanggal, Jam, Part No, Qty Repair Point, Qty Repair Part, Kategori Repair, dan OK/NG wajib diisi.", true); return;
       }
+      // Dibuka dari kolom Repair di Input Produksi: jamnya tidak boleh keluar
+      // dari blok baris itu, kalau tidak angkanya akan muncul di baris lain.
+      if (this.rpBatas && !this.editingRepairId) {
+        const w = waktuRepairIso(f.tanggal, f.jam);
+        const t = w ? new Date(w).getTime() : NaN;
+        if (!Number.isFinite(t) || t < new Date(this.rpBatas.minIso).getTime() || t >= new Date(this.rpBatas.maxIso).getTime()) {
+          this.flash("Jam Repair harus berada di dalam blok " + this.rpBatas.label + " pada baris produksi itu.", true); return;
+        }
+      }
+      // Tanggal & jam SEBELUM diubah: kalau jamnya dipindah ke blok lain,
+      // kolom Repair blok yang lama juga harus ikut disetel ulang.
+      const lama = this.editingRepairId ? (this.repairLogRows || []).find((r) => r.id === this.editingRepairId) : null;
+      const asal = lama ? { tanggal: lama.tanggal, jam: lama.jam } : null;
       this.repairSaving = true;
       const payload = {
         mesin: machineKey, tanggal: f.tanggal, jam: f.jam, waktu_kejadian: waktuRepairIso(f.tanggal, f.jam),
         view_id: this.repairActiveViewId, point_id: this.repairModalPoint?.id || null,
         point_label: this.repairModalPoint?.label || null,
-        part_number: f.part_number, qty: Number(f.qty), kategori_repair: f.kategori_repair,
+        part_number: f.part_number, qty: Number(f.qty), qty_part: Number(f.qty_part), kategori_repair: f.kategori_repair,
         ok_ng: f.ok_ng,
       };
       try {
         if (this.editingRepairId) {
           let r = await supabaseClient.from("repair_log").update(payload).eq("id", this.editingRepairId).select().single();
+          if (r.error && /qty_part/.test(r.error.message || "")) {
+            // Kolom Qty Repair Part belum ada di database -> simpan tanpa kolom itu dulu.
+            const tanpaQp = Object.assign({}, payload); delete tanpaQp.qty_part;
+            r = await supabaseClient.from("repair_log").update(tanpaQp).eq("id", this.editingRepairId).select().single();
+            if (!r.error) this.flash("Tersimpan, tapi Qty Repair Part belum bisa disimpan (database belum diperbarui).", true);
+          }
           if (r.error && /ok_ng/.test(r.error.message || "")) {
             // Kolom OK/NG belum ada di database (SQL-nya belum dijalankan) -> tetap simpan tanpa kolom itu.
             const tanpa = Object.assign({}, payload); delete tanpa.ok_ng;
@@ -6913,6 +7053,12 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
           const t = this.repairModalTouch;
           if (t) { payload.touch_x = t.x; payload.touch_y = t.y; payload.touch_z = t.z; }
           let res = await supabaseClient.from("repair_log").insert(payload).select().single(); let tanpaSentuh = false, tanpaOkNg = false;
+          if (res.error && /qty_part/.test(res.error.message || "")) {
+            // Kolom Qty Repair Part belum ada di database -> simpan tanpa kolom itu dulu.
+            delete payload.qty_part;
+            res = await supabaseClient.from("repair_log").insert(payload).select().single();
+            this.flash("Tersimpan, tapi Qty Repair Part belum bisa disimpan (database belum diperbarui).", true);
+          }
           if (res.error && /ok_ng/.test(res.error.message || "")) {
             // Kolom OK/NG belum ada di database (SQL-nya belum dijalankan) -> tetap simpan tanpa kolom itu.
             delete payload.ok_ng;
@@ -6931,8 +7077,13 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
           this.muatRepairPic([data]);
           if (tanpaSentuh || tanpaOkNg) this.flash("Repair tersimpan, tapi " + (tanpaOkNg ? "OK/NG" : "posisi sentuh") + " belum bisa disimpan (database belum diperbarui).", true); else this.flash("Data Repair tersimpan.");
         }
+        const jamSama = asal && String(asal.jam || "").slice(0, 5) === String(f.jam || "").slice(0, 5) && asal.tanggal === f.tanggal;
+        await this.syncRepairKeProduksi(f.tanggal, f.jam);
+        if (asal && !jamSama) await this.syncRepairKeProduksi(asal.tanggal, asal.jam);
         this.closeRepairModal();
+        this.rpBatas = null;   // konteks "dari Input Produksi" selesai dipakai
         if (this.rekapBuka) this.rekapMuat();   // rekap yang terbuka ikut diperbarui
+        await this.segarkanRepairProduksi();
       } catch (err) {
         this.flash("Gagal simpan Repair: " + (err.message || err), true);
       } finally {
@@ -6941,10 +7092,13 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
     },
     async deleteRepairLog(id) {
       if (!confirm("Hapus data Repair ini?")) return;
+      const dibuang = (this.repairLogRows || []).find((r) => r.id === id);
       const { error } = await supabaseClient.from("repair_log").delete().eq("id", id);
       if (error) { this.flash("Gagal hapus: " + error.message, true); return; }
       this.repairLogRows = this.repairLogRows.filter((r) => r.id !== id);
+      if (dibuang) await this.syncRepairKeProduksi(dibuang.tanggal, dibuang.jam);
       if (this.rekapBuka) this.rekapMuat();
+      await this.segarkanRepairProduksi();
     },
 
     // ---- Master Data: Kategori Repair ----

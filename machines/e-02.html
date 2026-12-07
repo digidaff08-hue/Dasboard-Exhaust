@@ -15,7 +15,7 @@
 // ?rekap=1 -> tab khusus lembar Record Repair. Kelasnya dipasang di sini,
 // sebelum apa pun digambar, supaya halaman mesin tidak sempat berkedip.
 if (/[?&]rekap=1/.test(location.search)) document.documentElement.classList.add("rekap-solo");</script>
-<link rel="stylesheet" href="../assets/style.css?v=20261125d">
+<link rel="stylesheet" href="../assets/style.css?v=20261207c">
 <script src="../assets/pengaturan.js"></script>
 <script defer src="../assets/vendor/alpine-3.17.5.min.js"></script>
 <script src="../assets/vendor/supabase-2.119.2.js"></script>
@@ -24,11 +24,11 @@ if (/[?&]rekap=1/.test(location.search)) document.documentElement.classList.add(
 <script src="../assets/vendor/html2canvas-1.4.1.min.js"></script>
 <script src="../assets/vendor/jspdf-2.5.1.umd.min.js"></script>
 <script src="../assets/vendor/xlsx-0.18.5.full.min.js"></script>
-<script src="../assets/supabaseClient.js?v=20261125d"></script>
+<script src="../assets/supabaseClient.js?v=20261207c"></script>
 <script src="../assets/realtime.js"></script>
 <script src="../assets/utils.js"></script>
-<script src="../assets/produksi-join.js"></script>
-<script src="../assets/machine-page.js?v=20261125d"></script>
+<script src="../assets/produksi-join.js?v=20261207c"></script>
+<script src="../assets/machine-page.js?v=20261207c"></script>
 <script src="../assets/andon.js"></script>
 <style>
   /* decor-bg-fix */
@@ -539,7 +539,10 @@ if (/[?&]rekap=1/.test(location.search)) document.documentElement.classList.add(
                       <td class="pj-ro pj-tgt" :title="b.kat === '3' ? '' : (pjTargetJam(b) === null && b.part ? 'Model part ini belum ada di tabel CT TARGET line ini' : 'Target pcs untuk rentang jam baris ini')" x-text="pjTargetJam(b) === null ? '' : fmtNum(pjTargetJam(b))"></td>
                       <td><button type="button" class="pj-btn pj-btn-part" @click="pjBukaPart(i,$event)" :title="b.part" x-text="b.part"></button></td>
                       <td><input type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" :disabled="b.kat === '3'" x-model="b.qty" @input="pjAngka(b,'qty')"></td>
-                      <td class="pj-sep"><input type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" :disabled="b.kat === '3'" x-model="b.repair" @input="pjAngka(b,'repair')"></td>
+                      <td class="pj-sep pj-ro" :class="b.id && !b.ubah && b.kat !== '3' ? 'pj-dt-klik' : ''"
+                          :title="b.kat === '3' ? 'Baris Non-Produksi tidak bisa diisi Repair' : (b.id && !b.ubah ? 'Klik untuk mengisi Repair di blok jam ini' : 'Simpan dulu barisnya supaya Repair bisa diisi dari sini')"
+                          @click="document.activeElement && document.activeElement.blur(); pjBukaRepair(b)"
+                          x-text="b.repair"></td>
                       <td><input type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" :disabled="b.kat === '3'" x-model="b.dandori" @input="pjAngka(b,'dandori')"></td>
                       <td class="pj-ro" :class="b.id && !b.ubah && b.kat !== '3' ? 'pj-dt-klik' : ''"
                           :title="b.kat === '3' ? 'Baris Non-Produksi tidak bisa diisi downtime' : (b.id && !b.ubah ? 'Klik untuk mengisi downtime di blok jam ini' : 'Simpan dulu barisnya supaya downtime bisa diisi dari sini')"
@@ -701,7 +704,7 @@ if (/[?&]rekap=1/.test(location.search)) document.documentElement.classList.add(
                       <td x-text="row._tipe === 'produksi' ? fmtNum(row.qty) : '-'"></td>
                       <td x-text="row._tipe === 'produksi' ? fmtNum(row.manpower) : '-'"></td>
                       <td x-text="row._tipe === 'produksi' ? fmtNum(row.ngInlineQty ?? 0) : '-'"></td>
-                      <td x-text="row._tipe === 'produksi' ? (row.repair ?? '-') : '-'"></td>
+                      <td x-text="row._tipe === 'produksi' ? (row.repairPcs ? row.repairPcs : (row.repair ?? '-')) : '-'"></td>
                       <td class="mono" x-text="earnedMenit(row) !== null ? fmtNum(earnedMenit(row)) + ' mnt' : '-'"></td>
                       <td class="mono" x-text="operationMenit(row) !== null ? fmtNum(operationMenit(row)) + ' mnt' : '-'"></td>
                       <td class="mono" x-text="rowAvailability(row) !== null ? fmtNum(rowAvailability(row)) + '%' : '-'"></td>
@@ -909,7 +912,7 @@ if (/[?&]rekap=1/.test(location.search)) document.documentElement.classList.add(
                           <span x-text="row._tipe === 'produksi' ? fmtNum(row.ngInlineQty ?? 0) : '-'"></span>
                         </template>
                       </td>
-                      <td x-text="row._tipe === 'produksi' ? (row.repair ?? '-') : '-'"></td>
+                      <td x-text="row._tipe === 'produksi' ? (row.repairPcs ? row.repairPcs : (row.repair ?? '-')) : '-'"></td>
                       <td class="mono" x-text="row._tipe === 'produksi' ? (fmtNum(row.dandori_menit ?? 0) + ' mnt') : '-'"></td>
                       <td class="mono">
                         <template x-if="row._tipe === 'produksi' && (row.downtime_menit ?? 0) > 0">
@@ -1694,6 +1697,14 @@ if (/[?&]rekap=1/.test(location.search)) document.documentElement.classList.add(
               </div>
             </div>
             </template>
+            <!-- Dibuka dari kolom Repair di Input Produksi per jam: blok jamnya
+                 ditampilkan di sini supaya operator tahu Repair ini akan masuk
+                 ke baris produksi yang mana. Tanggal & Jam di form nanti sudah
+                 terisi dari blok ini. -->
+            <div class="rp-batas" x-show="rpBatas" x-cloak>
+              <span>Mengisi Repair untuk blok <b x-text="rpBatas && rpBatas.label"></b><span x-show="rpBatas && rpBatas.part"> &middot; <span x-text="rpBatas && rpBatas.part"></span></span> &mdash; ketuk titik yang di-repair di model 3D</span>
+              <button type="button" class="rp-batas-x" @click="batalBatasRepair()" aria-label="Lepas blok jam">&#10005;</button>
+            </div>
             <p class="empty-state" x-show="repairViews.length === 0">Belum ada model 3D Repair. Admin bisa upload lewat tab Master Data.</p>
             <div class="repair-part-switcher" x-show="repairViews.length > 1" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
               <template x-for="v in repairViews" :key="v.id">
@@ -1861,7 +1872,7 @@ if (/[?&]rekap=1/.test(location.search)) document.documentElement.classList.add(
             </div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th class="bulk-col"><input type="checkbox" class="bulk-box" title="Pilih semua" :checked="bulkAllChecked('repair', repairLogRows)" @change="bulkToggleAll('repair', repairLogRows)"></th><th>Tanggal</th><th>PIC</th><th>Point</th><th>Model</th><th>Part No</th><th class="num-col">Qty</th><th>Kategori Repair</th><th>OK/NG</th><th>Aksi</th></tr></thead>
+                <thead><tr><th class="bulk-col"><input type="checkbox" class="bulk-box" title="Pilih semua" :checked="bulkAllChecked('repair', repairLogRows)" @change="bulkToggleAll('repair', repairLogRows)"></th><th>Tanggal</th><th>PIC</th><th>Point</th><th>Model</th><th>Part No</th><th class="num-col">Qty Repair Point</th><th class="num-col">Qty Repair Part</th><th>Kategori Repair</th><th>OK/NG</th><th>Aksi</th></tr></thead>
                 <tbody>
                   <template x-for="row in repairLogRows" :key="row.id">
                     <tr>
@@ -1872,6 +1883,7 @@ if (/[?&]rekap=1/.test(location.search)) document.documentElement.classList.add(
                       <td class="mono" x-text="repairPartNoModelMap[row.part_number] || '-'"></td>
                       <td class="mono" x-text="row.part_number || '-'"></td>
                       <td class="mono num-col" x-text="row.qty"></td>
+                      <td class="mono num-col" x-text="row.qty_part == null ? '-' : row.qty_part"></td>
                       <td><span class="tag-chip" x-text="row.kategori_repair"></span></td>
                       <td><span class="tag-chip" :class="row.ok_ng === 'NG' ? 'rp-ng' : (row.ok_ng === 'OK' ? 'rp-ok' : '')" x-text="row.ok_ng || '-'"></span></td>
                       <td style="white-space:nowrap;">
@@ -1894,12 +1906,16 @@ if (/[?&]rekap=1/.test(location.search)) document.documentElement.classList.add(
             <div class="form-grid">
               <div class="field"><label>Tanggal produksi <span class="req">*</span></label><input type="date" x-model="repairForm.tanggal" @change="syncRepairPartFromProduction()"></div>
               <div class="field"><label>Jam <span class="req">*</span></label><div class="jam-wrap" x-data="{ buka: false }" @click.outside="buka = false" @keydown.escape="buka = false"><input type="text" class="jam-input" readonly inputmode="none" placeholder="--:--" :value="repairForm.jam || ''" @click="buka = !buka; if (buka) setTimeout(() => $root.querySelectorAll('.jam-col').forEach((c) => { const e = c.querySelector('.on'); if (e) c.scrollTop = e.offsetTop - c.clientHeight / 2 + e.offsetHeight / 2; }), 60)"><svg class="jam-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><div class="jam-pop" x-show="buka" x-cloak><div class="jam-col"><template x-for="h in jamOpsi" :key="h"><button type="button" class="jam-opt" :class="{ on: (repairForm.jam || '').slice(0, 2) === h }" x-text="h" @click="repairForm.jam = gabungJam(repairForm.jam, 'h', h); repairJamBerubah()"></button></template></div><div class="jam-col"><template x-for="m in menitOpsi" :key="m"><button type="button" class="jam-opt" :class="{ on: (repairForm.jam || '').slice(3, 5) === m }" x-text="m" @click="repairForm.jam = gabungJam(repairForm.jam, 'm', m); repairJamBerubah(); buka = false"></button></template></div></div></div><p class="hint" x-text="repairHariInfo()"></p></div>
-              <div class="field rp-span">
+              <div class="field"><label>Qty Repair Part <span class="req">*</span></label><input type="number" min="1" x-model="repairForm.qty_part"></div>
+              <div class="field">
                 <label>Part No <span class="req">*</span></label>
                 <input type="text" :value="repairForm.part_number || '-- otomatis dari Input Produksi --'" disabled style="background:var(--input-bg,#f5f5f5); color:var(--text); opacity:0.8; cursor:not-allowed;">
                 <p class="hint" :class="repairPartLocked ? '' : 'hint-warn'" x-show="repairPartHint" x-text="repairPartHint"></p>
               </div>
-              <div class="field"><label>Qty <span class="req">*</span></label><input type="number" min="1" x-model="repairForm.qty"></div>
+              <div class="field"><label>Qty Repair Point <span class="req">*</span></label><input type="number" min="1" x-model="repairForm.qty"></div>
+              <!-- Sengaja dikosongkan: menahan OK/NG supaya turun ke baris
+                   berikutnya, jadi Qty Repair Point tetap setengah lebar. -->
+              <div class="field" aria-hidden="true"></div>
               <div class="field">
                 <label>OK/NG <span class="req">*</span></label>
                 <select x-model="repairForm.ok_ng">
@@ -1908,7 +1924,7 @@ if (/[?&]rekap=1/.test(location.search)) document.documentElement.classList.add(
                   <option value="NG">NG</option>
                 </select>
               </div>
-              <div class="field rp-span">
+              <div class="field">
                 <label>Kategori Repair <span class="req">*</span></label>
                 <select x-model="repairForm.kategori_repair">
                   <option value="">-- pilih --</option>

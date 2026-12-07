@@ -1,9 +1,10 @@
 // =========================================================
-// SATU SUMBER ATURAN untuk 2 hal yang dulu jawabannya beda-beda
+// SATU SUMBER ATURAN untuk 3 hal yang dulu jawabannya beda-beda
 // di tiap halaman:
 //
 //   1. NG Inline nempel ke baris produksi yang mana?
 //   2. Downtime sebuah baris produksi berapa menit?
+//   3. Repair sebuah baris produksi berapa pcs?
 //
 // File ini dimuat SEBELUM assets/machine-page.js (halaman tiap line)
 // dan juga oleh data-mentah.html, supaya halaman Performance, Riwayat
@@ -18,7 +19,7 @@
 // Penanda versi. Dipakai halaman untuk menampilkan "build" yang sedang
 // jalan, supaya kalau ada angka yang terasa aneh kita bisa langsung tahu
 // file-nya sudah ter-update atau belum -- tanpa perlu buka DevTools.
-const PRODUKSI_JOIN_VERSI = "v80";
+const PRODUKSI_JOIN_VERSI = "v81";
 if (typeof window !== "undefined") window.PRODUKSI_JOIN_VERSI = PRODUKSI_JOIN_VERSI;
 
 // ---------- dasar ----------
@@ -227,4 +228,92 @@ async function ambilDowntimeUntukBaris(client, mesin, rows, kolomTambahan) {
     return [];
   }
   return res.data || [];
+}
+
+// ---------- Repair ----------
+
+// Titik waktu kejadian sebuah baris repair_log. Aturannya sama persis
+// dengan NG Inline: waktu_kejadian -> tanggal + jam -> (jam kosong)
+// tanggal jam 12:00 supaya hari produksinya tidak bergeser.
+function repairWaktuKejadian(r) {
+  return ngWaktuKejadian(r);
+}
+
+// Hari produksi sebuah baris repair_log ('YYYY-MM-DD').
+function repairHariProduksi(r) {
+  return ngHariProduksi(r);
+}
+
+// Tempelkan baris-baris repair_log ke baris produksi.
+//
+// Aturannya DISAMAKAN dengan Downtime: sebuah repair milik baris produksi
+// yang jendela waktunya MEMUAT jam kejadian repair itu. Sengaja tidak
+// memakai jalur cadangan "part number sama" seperti NG Inline -- kolom
+// Repair di Input Produksi per jam harus menunjuk blok jam yang pasti,
+// kalau tidak satu repair bisa terhitung di dua blok yang bersebelahan.
+// Balikan: { idBarisProduksi: [barisRepair, ...] }
+function cocokkanRepairKeBaris(rows, rpRows) {
+  const byRow = {};
+  (rows || []).forEach((r) => { byRow[r.id] = []; });
+  (rpRows || []).forEach((p) => {
+    const w = repairWaktuKejadian(p);
+    if (!w) return;
+    const t = w.getTime();
+    const row = (rows || []).find((r) => {
+      if (r.mesin && p.mesin && r.mesin !== p.mesin) return false;
+      const mulai = new Date(r.waktu_awal).getTime();
+      const selesai = new Date(r.waktu_akhir).getTime();
+      return t >= mulai && t < selesai;
+    });
+    if (row) byRow[row.id].push(p);
+  });
+  return byRow;
+}
+
+// Total PCS dari sekumpulan baris repair_log.
+//
+// Yang dihitung kolom qty_part (Qty Repair Part = jumlah barang). Kolom
+// qty itu Qty Repair POINT (jumlah titik repair di satu barang), jadi
+// tidak boleh dijumlahkan sebagai pcs. Data lama yang qty_part-nya masih
+// kosong memakai qty seperti sebelumnya, supaya angkanya tidak hilang.
+function totalPcsRepair(list) {
+  return (list || []).reduce((sum, p) => {
+    const v = p.qty_part === null || p.qty_part === undefined || p.qty_part === "" ? p.qty : p.qty_part;
+    return sum + (Number(v) || 0);
+  }, 0);
+}
+
+// Ambil baris repair_log yang jam kejadiannya berada di rentang waktu
+// baris-baris produksi yang diberikan. `mesin` boleh string atau array.
+//
+// Penyaringannya pakai kolom `tanggal` saja -- kolom yang PASTI ada sejak
+// schema awal -- dan select("*"), persis alasan yang sama dengan NG
+// Inline: kalau kolom qty_part / jam / waktu_kejadian disebut di select
+// atau filter padahal belum ada di database, PostgREST menolak SELURUH
+// query dan datanya balik kosong TANPA pesan error. Rentang tanggalnya
+// dilebarkan 1 hari di kedua ujung (repair jam 01:30 milik hari produksi
+// kemarin, tanggalnya hari ini), lalu dipangkas lagi di sini.
+async function ambilRepairUntukBaris(client, mesin, rows) {
+  const daftar = (rows || []).filter((r) => r.waktu_awal && r.waktu_akhir);
+  if (!daftar.length) return [];
+  const mulai = Math.min(...daftar.map((r) => new Date(r.waktu_awal).getTime()));
+  const selesai = Math.max(...daftar.map((r) => new Date(r.waktu_akhir).getTime()));
+  if (!Number.isFinite(mulai) || !Number.isFinite(selesai)) return [];
+  const geser = (ms, hari) => pjLocalDateStr(new Date(ms + hari * 24 * 60 * 60 * 1000));
+  let q = client.from("repair_log").select("*")
+    .gte("tanggal", geser(mulai, -1))
+    .lte("tanggal", geser(selesai, 1));
+  if (Array.isArray(mesin)) q = q.in("mesin", mesin);
+  else if (mesin) q = q.eq("mesin", mesin);
+  const res = await q;
+  if (res.error) {
+    console.error("Gagal memuat Repair:", res.error);
+    return [];
+  }
+  return (res.data || []).filter((p) => {
+    const w = repairWaktuKejadian(p);
+    if (!w) return false;
+    const t = w.getTime();
+    return t >= mulai && t < selesai;
+  });
 }

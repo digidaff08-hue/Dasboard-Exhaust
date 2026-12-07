@@ -1113,7 +1113,19 @@ td.mono, .mono { font-family: var(--font-mono); }
 .pj-dt-klik { cursor: pointer; color: var(--blue, #2563eb); font-weight: 700; }
 .pj-dt-klik:hover { background: color-mix(in srgb, var(--blue, #2563eb) 10%, transparent); }
 
-.dkd-board{ --dkd-css-build:20261125d; width:1720px; background:#fff; padding:14px 14px 14px 18px; font-size:0.75rem; color:#111; font-family: Arial, Helvetica, sans-serif; border-left:8px solid var(--dkd-accent, #1f4e79); }
+/* Spanduk "Mengisi Repair untuk blok ..." di tab Repair. Muncul cuma kalau
+   form Repair dibuka dari kolom Repair di Input Produksi per jam, supaya
+   jelas Repair yang diketuk nanti masuk ke baris produksi yang mana. */
+.rp-batas { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--blue, #2563eb) 35%, transparent);
+  background: color-mix(in srgb, var(--blue, #2563eb) 8%, transparent);
+  border-radius: 8px; font-size: 0.78rem; color: var(--text, #111); }
+.rp-batas b { font-weight: 700; }
+.rp-batas-x { margin-left: auto; flex: 0 0 auto; border: 0; background: transparent; cursor: pointer;
+  font-size: 0.9rem; line-height: 1; padding: 2px 6px; border-radius: 6px; color: #64748b; }
+.rp-batas-x:hover { background: color-mix(in srgb, var(--blue, #2563eb) 15%, transparent); color: var(--text, #111); }
+
+.dkd-board{ --dkd-css-build:20261207c; width:1720px; background:#fff; padding:14px 14px 14px 18px; font-size:0.75rem; color:#111; font-family: Arial, Helvetica, sans-serif; border-left:8px solid var(--dkd-accent, #1f4e79); }
 /* Tombol kecil Print/Export PDF per board (muncul di dkd-info-bar, lihat
    dkdBuildBoardHTML) -- dipakai baik di tab Dekidaka ini maupun di modal
    "Lihat Dekidaka" (halaman line, assets/machine-page.js + assets/style.css
