@@ -439,19 +439,12 @@ const DKD_ROWS_PER_BLOCK = DKD_DESC_ITEMS.length;
 const DKD_TOTAL_BLOCKS = 11;
 const DKD_BUILD = "20261207c";   // samakan dengan DEKI_VER di assets/dashboard-line.js dan --dkd-css-build di style.css
 const DKD_CYCLE_ROWS_COUNT = 5;
-const DKD_TIME_TABLE = {
-  1:  { senKam1: ["07:15", "08:00"], jumat1: ["07:15", "08:00"], shift2: ["19:40", "20:30"] },
-  2:  { senKam1: ["08:00", "09:00"], jumat1: ["08:00", "09:00"], shift2: ["20:30", "21:30"] },
-  3:  { senKam1: ["09:00", "09:30"], jumat1: ["09:00", "09:30"], shift2: ["21:40", "22:40"] },
-  4:  { senKam1: ["09:40", "11:00"], jumat1: ["09:40", "11:00"], shift2: ["22:40", "23:40"] },
-  5:  { senKam1: ["11:00", "11:50"], jumat1: ["11:00", "11:30"], shift2: ["00:20", "01:30"] },
-  6:  { senKam1: ["12:30", "13:30"], jumat1: ["12:40", "13:30"], shift2: ["01:30", "02:20"] },
-  7:  { senKam1: ["13:30", "14:30"], jumat1: ["13:30", "14:30"], shift2: ["02:30", "03:30"] },
-  8:  { senKam1: ["14:40", "16:00"], jumat1: ["14:40", "16:30"], shift2: ["03:30", "04:30"] },
-  9:  { senKam1: ["16:15", "17:15"], jumat1: ["16:45", "17:15"], shift2: ["05:00", "06:00"] },
-  10: { senKam1: ["17:15", "18:15"], jumat1: ["17:15", "18:15"], shift2: ["06:00", "07:00"] },
-  11: { senKam1: ["18:30", "19:30"], jumat1: ["18:30", "19:30"], shift2: null },
-};
+// Tabel jadwalnya pindah ke assets/produksi-join.js (JADWAL_BLOK_JAM) supaya
+// halaman yang tidak memuat berkas ini -- Data Mentah, tab Nippo Lama --
+// memakai jadwal yang SAMA, bukan salinan yang bisa menyimpang. Isinya tidak
+// berubah sedikit pun, cuma pindah tempat. produksi-join.js selalu dimuat
+// lebih dulu daripada berkas ini di ketujuh halaman mesin.
+const DKD_TIME_TABLE = JADWAL_BLOK_JAM;
 function dkdTimeToMinutes(t) {
   const [h, m] = t.split(":").map(Number);
   return h * 60 + m;

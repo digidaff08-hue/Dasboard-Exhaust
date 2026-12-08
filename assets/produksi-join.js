@@ -19,7 +19,7 @@
 // Penanda versi. Dipakai halaman untuk menampilkan "build" yang sedang
 // jalan, supaya kalau ada angka yang terasa aneh kita bisa langsung tahu
 // file-nya sudah ter-update atau belum -- tanpa perlu buka DevTools.
-const PRODUKSI_JOIN_VERSI = "v81";
+const PRODUKSI_JOIN_VERSI = "v82";
 if (typeof window !== "undefined") window.PRODUKSI_JOIN_VERSI = PRODUKSI_JOIN_VERSI;
 
 // ---------- dasar ----------
@@ -316,4 +316,88 @@ async function ambilRepairUntukBaris(client, mesin, rows) {
     const t = w.getTime();
     return t >= mulai && t < selesai;
   });
+}
+
+
+// ---------- Jadwal blok jam & break resmi ----------
+
+// Blok jam Dekidaka. INI SATU-SATUNYA salinannya: assets/machine-page.js
+// memakai tabel ini juga lewat `const DKD_TIME_TABLE = JADWAL_BLOK_JAM`,
+// jadi jadwal di halaman line dan di Data Mentah tidak mungkin beda.
+// (assets/dashboard-line.js masih punya salinan sendiri bernama BLOK --
+// bentuknya lain dan dipakai untuk label grafik, belum disatukan.)
+const JADWAL_BLOK_JAM = {
+  1:  { senKam1: ["07:15", "08:00"], jumat1: ["07:15", "08:00"], shift2: ["19:40", "20:30"] },
+  2:  { senKam1: ["08:00", "09:00"], jumat1: ["08:00", "09:00"], shift2: ["20:30", "21:30"] },
+  3:  { senKam1: ["09:00", "09:30"], jumat1: ["09:00", "09:30"], shift2: ["21:40", "22:40"] },
+  4:  { senKam1: ["09:40", "11:00"], jumat1: ["09:40", "11:00"], shift2: ["22:40", "23:40"] },
+  5:  { senKam1: ["11:00", "11:50"], jumat1: ["11:00", "11:30"], shift2: ["00:20", "01:30"] },
+  6:  { senKam1: ["12:30", "13:30"], jumat1: ["12:40", "13:30"], shift2: ["01:30", "02:20"] },
+  7:  { senKam1: ["13:30", "14:30"], jumat1: ["13:30", "14:30"], shift2: ["02:30", "03:30"] },
+  8:  { senKam1: ["14:40", "16:00"], jumat1: ["14:40", "16:30"], shift2: ["03:30", "04:30"] },
+  9:  { senKam1: ["16:15", "17:15"], jumat1: ["16:45", "17:15"], shift2: ["05:00", "06:00"] },
+  10: { senKam1: ["17:15", "18:15"], jumat1: ["17:15", "18:15"], shift2: ["06:00", "07:00"] },
+  11: { senKam1: ["18:30", "19:30"], jumat1: ["18:30", "19:30"], shift2: null },
+};
+
+function pjJamKeMenit(t) { const [h, m] = String(t).split(":").map(Number); return h * 60 + m; }
+
+// Jendela break resmi = JEDA ANTAR BLOK pada jadwal di atas. Break memang
+// tidak pernah ditulis sebagai jadwal tersendiri; yang ada cuma blok kerja,
+// dan sisa waktu di antaranya itulah breaknya.
+//
+// Shift 1 Senin-Kamis menghasilkan: 09:30-09:40 (10'), 11:50-12:30 (40'),
+// 14:30-14:40 (10'), 16:00-16:15 (15'), 18:15-18:30 (15').
+function pjJendelaBreak(kunci) {
+  const blok = [];
+  for (let i = 1; i <= 11; i++) {
+    const v = JADWAL_BLOK_JAM[i] && JADWAL_BLOK_JAM[i][kunci];
+    if (!v) continue;
+    let a = pjJamKeMenit(v[0]), z = pjJamKeMenit(v[1]);
+    // Shift 2 menyeberang tengah malam: jam sebelum 19:00 itu hari berikutnya.
+    if (kunci === "shift2") { if (a < 19 * 60) a += 1440; if (z <= 19 * 60) z += 1440; }
+    blok.push([a, z]);
+  }
+  blok.sort((p, q) => p[0] - q[0]);
+  const jeda = [];
+  for (let i = 1; i < blok.length; i++) {
+    if (blok[i][0] > blok[i - 1][1]) jeda.push([blok[i - 1][1], blok[i][0]]);
+  }
+  return jeda;
+}
+
+// Berapa menit dari rentang [mulai, selesai] yang jatuh di jadwal break resmi.
+//
+// Dipakai Nippo Lama: satu baris per jam hampir tidak pernah menyentuh break
+// (breaknya justru jadi JEDA antar baris), jadi kolom Break-nya selalu 0.
+// Begitu baris-baris itu diringkas jadi satu rentang panjang, breaknya ikut
+// tertelan ke dalam -- di sinilah menitnya dihitung.
+//
+// Aturannya sama persis dengan computeBreakMinutes() di machine-page.js,
+// dan tabel jadwalnya memang satu, cuma penentuan shift & hari patokannya
+// ditulis mandiri supaya fungsi ini bisa dipakai di halaman yang tidak
+// memuat machine-page.js (Data Mentah).
+function menitBreakDalamRentang(mulai, selesai) {
+  const a = mulai instanceof Date ? mulai : new Date(mulai);
+  const z = selesai instanceof Date ? selesai : new Date(selesai);
+  if (Number.isNaN(a.getTime()) || Number.isNaN(z.getTime()) || z <= a) return 0;
+
+  const jam = a.getHours(), men = a.getMinutes();
+  const shift1 = jam >= 7 && (jam < 19 || (jam === 19 && men < 30));
+  // Patokan tanggal = hari produksi. Shift 2 yang mulai dini hari (00:20,
+  // 01:30, ...) masih milik hari sebelumnya, jadi patokannya mundur sehari.
+  const patok = new Date(a.getTime() - (!shift1 && jam < 7 ? 24 * 3600 * 1000 : 0));
+  patok.setHours(0, 0, 0, 0);
+  const kunci = shift1 ? (patok.getDay() === 5 ? "jumat1" : "senKam1") : "shift2";
+
+  let total = 0;
+  for (const [m1, m2] of pjJendelaBreak(kunci)) {
+    // setMinutes menerima angka lebih dari 59, jadi 1460 = besok 00:20.
+    const w1 = new Date(patok); w1.setMinutes(m1);
+    const w2 = new Date(patok); w2.setMinutes(m2);
+    const os = Math.max(w1.getTime(), a.getTime());
+    const oe = Math.min(w2.getTime(), z.getTime());
+    if (oe > os) total += (oe - os) / 60000;
+  }
+  return Math.round(total);
 }

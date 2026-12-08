@@ -15,7 +15,7 @@
 <script src="assets/vendor/supabase-2.119.2.js"></script>
 <script src="assets/vendor/xlsx-0.18.5.full.min.js"></script>
 <script src="assets/supabaseClient.js"></script>
-<script src="assets/produksi-join.js?v=20261207c"></script>
+<script src="assets/produksi-join.js?v=20261208a"></script>
 <style>
 /* ═══════════════════════════════════════════
    DATA MENTAH — Local styles
@@ -96,6 +96,7 @@
   flex-shrink: 0;
 }
 .dot-nippo { background: #0ea5e9; }
+.dot-nippo-lama { background: #6366f1; }
 .dot-tp    { background: #8b5cf6; }
 .dot-prod  { background: #6366f1; }
 .dot-dt    { background: #ef4444; }
@@ -692,6 +693,10 @@ input[type="month"]:focus {
             <span class="dm-tab-dot dot-nippo"></span> Nippo
             <span class="count" x-show="data.nippo.length > 0" x-text="data.nippo.length" style="font-size:.72rem;margin-left:2px;opacity:.7;"></span>
           </button>
+          <button class="dm-tab" :class="tab==='nippo_lama' ? 'active':''" @click="tab='nippo_lama'">
+            <span class="dm-tab-dot dot-nippo-lama"></span> Nippo Lama
+            <span class="count" x-show="data.nippo_lama.length > 0" x-text="data.nippo_lama.length" style="font-size:.72rem;margin-left:2px;opacity:.7;"></span>
+          </button>
           <button class="dm-tab" :class="tab==='produksi'  ? 'active':''" @click="tab='produksi'">
             <span class="dm-tab-dot dot-prod"></span> Produksi
             <span class="count" x-show="data.produksi.length > 0" x-text="data.produksi.length" style="font-size:.72rem;margin-left:2px;opacity:.7;"></span>
@@ -790,6 +795,120 @@ input[type="month"]:focus {
                     </thead>
                     <tbody>
                       <template x-for="(r, i) in cfFiltered('nippo')" :key="i">
+                        <tr>
+                          <td><span class="badge" :class="r.shift==='FRONT'?'':'badge-malam'" x-text="r.shift"></span></td>
+                          <td class="mono" x-text="r.bulan"></td>
+                          <td class="mono" x-text="r.hari"></td>
+                          <td class="mono" x-text="r.tahun"></td>
+                          <td x-text="r.proses"></td>
+                          <td x-text="r.mesin"></td>
+                          <td class="mono" x-text="r.work_class !== '' ? r.work_class : ''"></td>
+                          <td class="cell-trunc" :title="r.no_parts||''" x-text="r.no_parts"></td>
+                          <td class="num mono" x-text="r.count_stroke !== '' ? r.count_stroke : ''"></td>
+                          <td class="num mono" x-text="r.start_h"></td>
+                          <td class="num mono" x-text="r.start_m"></td>
+                          <td class="num mono" x-text="r.finish_h"></td>
+                          <td class="num mono" x-text="r.finish_m"></td>
+                          <td class="num mono" x-text="r.manpower !== '' ? r.manpower : ''"></td>
+                          <td x-text="r.routing"></td>
+                          <td x-text="r.no_machine"></td>
+                          <td class="num mono" x-text="r.dandori !== '' && Number(r.dandori) !== 0 ? r.dandori : ''"></td>
+                          <td class="num mono" x-text="r.stockout !== '' && Number(r.stockout) !== 0 ? r.stockout : ''"></td>
+                          <td class="num mono" x-text="r.forklift_crane !== '' && Number(r.forklift_crane) !== 0 ? r.forklift_crane : ''"></td>
+                          <td class="num mono" x-text="r.die_jig !== '' && Number(r.die_jig) !== 0 ? r.die_jig : ''"></td>
+                          <td class="num mono" x-text="r.machine_late !== '' && Number(r.machine_late) !== 0 ? r.machine_late : ''"></td>
+                          <td class="num mono" x-text="r.lima_s !== '' && Number(r.lima_s) !== 0 ? r.lima_s : ''"></td>
+                          <td class="num mono" x-text="r.break_menit !== '' && Number(r.break_menit) !== 0 ? r.break_menit : ''"></td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+              </template>
+            </div>
+          </template>
+        </div>
+
+        <!-- ══════════════════ NIPPO LAMA ══════════════════ -->
+        <!-- Salinan tabel Nippo, isinya dari nippoBaris() yang sama, cuma
+             diringkas oleh ringkasNippo(): part no sama yang berurutan
+             dilebur jadi satu baris. Tab Nippo asli tidak disentuh. -->
+        <div class="dm-section" x-show="tab==='nippo_lama'" x-cloak>
+          <div class="dm-filter">
+            <div class="dm-filter-cell">
+              <span class="dm-filter-label"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Bulan</span>
+              <div class="dm-month-wrap">
+                <input type="month" x-model="f.nippo_lama.bulan" @change="onBulanChange('nippo_lama')">
+                <div class="dm-month-placeholder" x-show="!f.nippo_lama.bulan">Pilih bulan</div>
+              </div>
+            </div>
+            <div class="dm-filter-cell">
+              <span class="dm-filter-label"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><circle cx="12" cy="16" r="1.5" fill="currentColor"/></svg>Tanggal</span>
+              <input type="date" x-model="f.nippo_lama.tanggal" @change="onTanggalChange('nippo_lama')">
+            </div>
+            <div class="dm-filter-cell">
+              <span class="dm-filter-label"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>Line</span>
+              <select class="dm-line-select" x-model="f.nippo_lama.line" @change="fetchSection('nippo_lama')">
+                <option value="">Semua Line</option>
+                <template x-for="ln in LINES" :key="ln"><option :value="ln" x-text="ln"></option></template>
+              </select>
+            </div>
+            <div class="dm-filter-cell grow">
+              <button class="btn-export" @click="exportExcel('nippo_lama')" :disabled="loading.nippo_lama">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+                Export Excel
+              </button>
+            </div>
+          </div>
+
+          <div class="dm-info-strip" x-show="!loading.nippo_lama">
+            <span class="dm-badge-count"><b x-text="cfFiltered('nippo_lama').length + ' / ' + data.nippo_lama.length"></b> baris</span>
+            <span class="dm-info-dot"></span>
+            <template x-if="f.nippo_lama.bulan"><span class="dm-filter-active-tag">📅 <span x-text="fmtBulan(f.nippo_lama.bulan)"></span></span></template>
+            <template x-if="f.nippo_lama.tanggal"><span class="dm-filter-active-tag">📆 <span x-text="f.nippo_lama.tanggal"></span></span></template>
+            <template x-if="f.nippo_lama.line"><span class="dm-filter-active-tag">🏭 <span x-text="f.nippo_lama.line"></span></span></template>
+            <template x-if="!f.nippo_lama.bulan && !f.nippo_lama.tanggal && !f.nippo_lama.line"><span style="font-size:.78rem;color:var(--muted);">Semua data</span></template>
+          </div>
+
+          <div class="dm-loading" x-show="loading.nippo_lama"><div class="spinner"></div></div>
+
+          <template x-if="!loading.nippo_lama">
+            <div>
+              <template x-if="data.nippo_lama.length === 0">
+                <div class="dm-empty"><div class="dm-empty-icon">📭</div><div class="dm-empty-text">Tidak ada data nippo lama</div><div class="dm-empty-sub">Coba ubah filter bulan, tanggal, atau line</div></div>
+              </template>
+              <template x-if="data.nippo_lama.length > 0">
+                <div class="dm-table-wrap">
+                  <table class="dm-table">
+                    <thead>
+                      <tr>
+                        <th class="cf-th" :class="cfActive('nippo_lama','shift')?'cf-active':''" @click.stop="cfOpen('nippo_lama','shift',$el)"><div class="cf-th-inner">Sift</div></th>
+                        <th class="cf-th" :class="cfActive('nippo_lama','bulan')?'cf-active':''" @click.stop="cfOpen('nippo_lama','bulan',$el)"><div class="cf-th-inner">Month</div></th>
+                        <th class="cf-th" :class="cfActive('nippo_lama','hari')?'cf-active':''" @click.stop="cfOpen('nippo_lama','hari',$el)"><div class="cf-th-inner">Day</div></th>
+                        <th class="cf-th" :class="cfActive('nippo_lama','tahun')?'cf-active':''" @click.stop="cfOpen('nippo_lama','tahun',$el)"><div class="cf-th-inner">Year</div></th>
+                        <th class="cf-th" :class="cfActive('nippo_lama','proses')?'cf-active':''" @click.stop="cfOpen('nippo_lama','proses',$el)"><div class="cf-th-inner">Proses</div></th>
+                        <th class="cf-th" :class="cfActive('nippo_lama','mesin')?'cf-active':''" @click.stop="cfOpen('nippo_lama','mesin',$el)"><div class="cf-th-inner">Line</div></th>
+                        <th class="cf-th" :class="cfActive('nippo_lama','work_class')?'cf-active':''" @click.stop="cfOpen('nippo_lama','work_class',$el)"><div class="cf-th-inner">Work Class</div></th>
+                        <th class="cf-th" :class="cfActive('nippo_lama','no_parts')?'cf-active':''" @click.stop="cfOpen('nippo_lama','no_parts',$el)"><div class="cf-th-inner">No Parts</div></th>
+                        <th class="num cf-th" :class="cfActive('nippo_lama','count_stroke')?'cf-active':''" @click.stop="cfOpen('nippo_lama','count_stroke',$el)"><div class="cf-th-inner">Count Stroke</div></th>
+                        <th class="num cf-th" :class="cfActive('nippo_lama','start_h')?'cf-active':''" @click.stop="cfOpen('nippo_lama','start_h',$el)"><div class="cf-th-inner">Start (H)</div></th>
+                        <th class="num cf-th" :class="cfActive('nippo_lama','start_m')?'cf-active':''" @click.stop="cfOpen('nippo_lama','start_m',$el)"><div class="cf-th-inner">Start (M)</div></th>
+                        <th class="num cf-th" :class="cfActive('nippo_lama','finish_h')?'cf-active':''" @click.stop="cfOpen('nippo_lama','finish_h',$el)"><div class="cf-th-inner">Finish (H)</div></th>
+                        <th class="num cf-th" :class="cfActive('nippo_lama','finish_m')?'cf-active':''" @click.stop="cfOpen('nippo_lama','finish_m',$el)"><div class="cf-th-inner">Finish (M)</div></th>
+                        <th class="num cf-th" :class="cfActive('nippo_lama','manpower')?'cf-active':''" @click.stop="cfOpen('nippo_lama','manpower',$el)"><div class="cf-th-inner">Manpower</div></th>
+                        <th class="cf-th" :class="cfActive('nippo_lama','routing')?'cf-active':''" @click.stop="cfOpen('nippo_lama','routing',$el)"><div class="cf-th-inner">Routing</div></th>
+                        <th class="cf-th" :class="cfActive('nippo_lama','no_machine')?'cf-active':''" @click.stop="cfOpen('nippo_lama','no_machine',$el)"><div class="cf-th-inner">No. Machine</div></th>
+                        <th class="num cf-th" :class="cfActive('nippo_lama','dandori')?'cf-active':''" @click.stop="cfOpen('nippo_lama','dandori',$el)"><div class="cf-th-inner">Dandori</div></th>
+                        <th class="num cf-th" :class="cfActive('nippo_lama','stockout')?'cf-active':''" @click.stop="cfOpen('nippo_lama','stockout',$el)"><div class="cf-th-inner">Stockout</div></th>
+                        <th class="num cf-th" :class="cfActive('nippo_lama','forklift_crane')?'cf-active':''" @click.stop="cfOpen('nippo_lama','forklift_crane',$el)"><div class="cf-th-inner">Forklift/Crane</div></th>
+                        <th class="num cf-th" :class="cfActive('nippo_lama','die_jig')?'cf-active':''" @click.stop="cfOpen('nippo_lama','die_jig',$el)"><div class="cf-th-inner">Die/Jig</div></th>
+                        <th class="num cf-th" :class="cfActive('nippo_lama','machine_late')?'cf-active':''" @click.stop="cfOpen('nippo_lama','machine_late',$el)"><div class="cf-th-inner">Machine Late</div></th>
+                        <th class="num cf-th" :class="cfActive('nippo_lama','lima_s')?'cf-active':''" @click.stop="cfOpen('nippo_lama','lima_s',$el)"><div class="cf-th-inner">5S</div></th>
+                        <th class="num cf-th" :class="cfActive('nippo_lama','break_menit')?'cf-active':''" @click.stop="cfOpen('nippo_lama','break_menit',$el)"><div class="cf-th-inner">Break</div></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <template x-for="(r, i) in cfFiltered('nippo_lama')" :key="i">
                         <tr>
                           <td><span class="badge" :class="r.shift==='FRONT'?'':'badge-malam'" x-text="r.shift"></span></td>
                           <td class="mono" x-text="r.bulan"></td>
@@ -1366,7 +1485,7 @@ function exportToExcel(filename, rows) {
 }
 
 function dataMentah() {
-  const SECTIONS = ['nippo','produksi','downtime','ng_inline','repair','total_produksi'];
+  const SECTIONS = ['nippo','nippo_lama','produksi','downtime','ng_inline','repair','total_produksi'];
   function bulanBerjalan() {
     const now = new Date();
     return now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0');
@@ -1377,9 +1496,9 @@ function dataMentah() {
     sidebarCollapsed: AppPref.sidebarAwal(false), mobileNavOpen:false,
     tab:'nippo',
     LINES:['E-02','E-03','E-04','E-05','E-06','E-07'],
-    f:{ nippo:emptyFilter(), produksi:emptyFilter(), downtime:emptyFilter(), ng_inline:emptyFilter(), repair:emptyFilter(), total_produksi:emptyFilter() },
-    data:{ nippo:[], produksi:[], downtime:[], ng_inline:[], repair:[], total_produksi:[] },
-    loading:{ nippo:false, produksi:false, downtime:false, ng_inline:false, repair:false, total_produksi:false },
+    f:{ nippo:emptyFilter(), nippo_lama:emptyFilter(), produksi:emptyFilter(), downtime:emptyFilter(), ng_inline:emptyFilter(), repair:emptyFilter(), total_produksi:emptyFilter() },
+    data:{ nippo:[], nippo_lama:[], produksi:[], downtime:[], ng_inline:[], repair:[], total_produksi:[] },
+    loading:{ nippo:false, nippo_lama:false, produksi:false, downtime:false, ng_inline:false, repair:false, total_produksi:false },
     flashMsg:'', flashErr:false, flashTimer:null,
 
     // ── Column filter state ──
@@ -1391,7 +1510,7 @@ function dataMentah() {
       x: 0, y: 0,
     },
     // colFilters[section][col] = Set of checked values (null = semua)
-    colFilters: { nippo:{}, produksi:{}, downtime:{}, ng_inline:{}, repair:{}, total_produksi:{} },
+    colFilters: { nippo:{}, nippo_lama:{}, produksi:{}, downtime:{}, ng_inline:{}, repair:{}, total_produksi:{} },
 
     async init() {
       this.profile = profilCacheAmbil();   // tampilkan menu dulu dari ingatan, dikoreksi di bawah
@@ -1433,6 +1552,7 @@ function dataMentah() {
 
     async fetchSection(s) {
       if (s==='nippo')          return this.fetchNippo();
+      if (s==='nippo_lama')     return this.fetchNippoLama();
       if (s==='total_produksi') return this.fetchTotalProduksi();
       if (s==='produksi')  return this.fetchProduksi();
       if (s==='downtime')  return this.fetchDowntime();
@@ -1440,11 +1560,14 @@ function dataMentah() {
       if (s==='repair')    return this.fetchRepair();
     },
 
-    async fetchNippo() {
-      this.loading.nippo = true;
-      try {
-        const { dari, sampai } = this.sectionRange('nippo');
-        const lines = this.f.nippo.line ? [this.f.nippo.line] : this.LINES;
+    // Pembangun baris Nippo. Dipakai BERDUA oleh tab Nippo dan tab Nippo
+    // Lama -- sengaja satu fungsi, supaya datanya dijamin sama persis dan
+    // perbaikan di sini otomatis kena ke dua-duanya. Bedanya cuma di
+    // belakang: Nippo Lama melewatkan hasilnya ke ringkasNippo().
+    async nippoBaris(bagian) {
+      {
+        const { dari, sampai } = this.sectionRange(bagian);
+        const lines = this.f[bagian].line ? [this.f[bagian].line] : this.LINES;
 
         // 1. Ambil std_mp rata-rata per line dari part_numbers
         const mpByLine = {};
@@ -1639,10 +1762,107 @@ function dataMentah() {
           if (la !== lb) return la - lb;
           return new Date(a.waktu_awal) - new Date(b.waktu_awal);
         });
-        this.data.nippo = all;
-      } finally {
-        this.loading.nippo = false;
+        return all;
       }
+    },
+
+    async fetchNippo() {
+      this.loading.nippo = true;
+      try { this.data.nippo = await this.nippoBaris('nippo'); }
+      finally { this.loading.nippo = false; }
+    },
+
+    async fetchNippoLama() {
+      this.loading.nippo_lama = true;
+      try { this.data.nippo_lama = this.ringkasNippo(await this.nippoBaris('nippo_lama')); }
+      finally { this.loading.nippo_lama = false; }
+    },
+
+    // Peringkas Nippo: baris produksi dengan Part No SAMA yang BERURUTAN
+    // dilebur jadi satu baris -- Start dari blok pertama, Finish dari blok
+    // terakhir. Contoh: 14110-74U00 jam 07:30-08:00, 08:00-09:00, ...,
+    // 12:30-13:30 jadi satu baris 07:30-13:30.
+    //
+    // Yang TIDAK ikut dilebur: baris Work Class 3 (K / C / A, non-produksi)
+    // -- dibiarkan satu baris per kejadian. Baris Work Class 3 yang nyempil
+    // di tengah juga MEMUTUS run, jadi urutan jam di tabel tetap lurus dari
+    // atas ke bawah dan tidak ada baris yang jamnya saling tumpang tindih.
+    //
+    // Jeda jam (istirahat) di dalam part yang sama sengaja ditelan: 09:30 ke
+    // 09:40 dan 11:50 ke 12:30 tetap masuk satu baris 07:30-13:30.
+    //
+    // Peleburan dibatasi per hari produksi + shift + line, jadi part yang
+    // sama di line berbeda atau shift berbeda tidak pernah menyatu.
+    ringkasNippo(baris) {
+      // Kolom yang DIJUMLAH waktu dilebur. Sisanya (manpower, routing,
+      // no_machine, proses) diambil dari blok pertama.
+      const JUMLAH = ['count_stroke','dandori','stockout','forklift_crane',
+                      'die_jig','machine_late','lima_s','break_menit'];
+      const tambah = (a, b) => {
+        const adaA = a !== '' && a != null, adaB = b !== '' && b != null;
+        if (!adaA && !adaB) return '';
+        const jml = (Number(a) || 0) + (Number(b) || 0);
+        return Math.round(jml * 10) / 10;   // menit disimpan 1 desimal
+      };
+      const kunci = (r) => [hariProd(new Date(r.waktu_awal)), r.shift, r.mesin].join('|');
+      const bisaLebur = (x) => x && x._tipe === 'produksi' && Number(x.work_class) === 0
+                            && x.no_parts !== '' && x.no_parts != null;
+
+      // Jam selesai sebuah baris sebagai titik waktu. Baris Nippo cuma
+      // menyimpan finish_h/finish_m sebagai teks, jadi disusun ulang dari
+      // tanggal waktu_awal-nya. Kalau hasilnya jatuh sebelum jam mulai,
+      // berarti bloknya menyeberang tengah malam -> maju sehari.
+      const akhirInstan = (r) => {
+        const a = new Date(r.waktu_awal);
+        if (Number.isNaN(a.getTime()) || r.finish_h === '' || r.finish_h == null) return null;
+        const z = new Date(a);
+        z.setHours(Number(r.finish_h), Number(r.finish_m) || 0, 0, 0);
+        if (z <= a) z.setDate(z.getDate() + 1);
+        return z;
+      };
+
+      // KENAPA BREAK PERLU DIHITUNG ULANG DI SINI:
+      // break resmi di pabrik ini tidak punya jadwal tersendiri -- breaknya
+      // adalah JEDA ANTAR BLOK jam (09:30-09:40, 11:50-12:30, dst). Karena
+      // itu satu baris Nippo per jam hampir tidak pernah bersinggungan
+      // dengan break, dan kolom Break-nya memang selalu kosong -- di tab
+      // Nippo pun begitu, dan itu bukan kesalahan.
+      //
+      // Begitu baris-baris itu diringkas jadi 07:30-13:30, jeda-jeda tadi
+      // ikut tertelan ke dalam satu baris. Menit yang tertelan itulah yang
+      // ditambahkan ke kolom Break. Nilai break asli tiap baris tetap
+      // dijumlahkan seperti biasa (lewat JUMLAH), jadi kalau ada yang
+      // pernah diisi manual lewat Edit Baris, angkanya tidak hilang.
+      if (typeof menitBreakDalamRentang !== 'function') {
+        this.flash('assets/produksi-join.js belum ter-update, jadi kolom Break di Nippo Lama tidak bisa dihitung.', true);
+      }
+      const breakJeda = (dari, sampai) => (typeof menitBreakDalamRentang === 'function' && dari && sampai)
+        ? menitBreakDalamRentang(dari, sampai) : 0;
+
+      const hasil = [];
+      for (const r of baris) {
+        const akhir = hasil[hasil.length - 1];
+        const nyambung = bisaLebur(akhir) && bisaLebur(r)
+                      && akhir.no_parts === r.no_parts
+                      && kunci(akhir) === kunci(r);
+        if (!nyambung) {
+          const baru = { ...r };
+          baru._akhir = akhirInstan(r);
+          hasil.push(baru);
+          continue;
+        }
+        const mulaiBlokIni = new Date(r.waktu_awal);
+        if (akhir._akhir && mulaiBlokIni > akhir._akhir) {
+          const bk = breakJeda(akhir._akhir, mulaiBlokIni);
+          if (bk > 0) akhir.break_menit = tambah(akhir.break_menit, bk);
+        }
+        akhir.finish_h = r.finish_h;
+        akhir.finish_m = r.finish_m;
+        akhir._akhir = akhirInstan(r);
+        for (const k of JUMLAH) akhir[k] = tambah(akhir[k], r[k]);
+      }
+      hasil.forEach((r) => { delete r._akhir; });   // penanda bantu, jangan ikut ke tabel
+      return hasil;
     },
 
     async fetchProduksi() {
@@ -1924,8 +2144,11 @@ function dataMentah() {
 
     exportExcel(s) {
       const f=this.f[s], label=f.tanggal||f.bulan||'semua', line=f.line||'Semua_Line';
-      if(s==='nippo') exportToExcel(`DataMentah_Nippo_${f.line||'Semua_Line'}_${label}`,
-        this.data.nippo.map(r=>({
+      // Nippo & Nippo Lama dipakai bareng: kolomnya sama persis, yang beda
+      // cuma isi barisnya (Nippo Lama sudah diringkas) dan nama filenya.
+      if(s==='nippo' || s==='nippo_lama') exportToExcel(
+        `DataMentah_${s==='nippo_lama'?'NippoLama':'Nippo'}_${f.line||'Semua_Line'}_${label}`,
+        this.data[s].map(r=>({
           'Sift': r.shift,
           'Month': r.bulan, 'Day': r.hari, 'Year': r.tahun,
           'Proses': r.proses, 'Line': r.mesin,
