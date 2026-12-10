@@ -233,6 +233,21 @@
   .fc-table .fc-angka { text-align: right; }
   .fc-table .fc-info-akhir { border-right: 2px solid var(--border); }
   .fc-table td.fc-sel { text-align: right; padding: 4px 4px; }
+  /* Kolom JENIS = label lapis. TIDAK dibuat menempel: kolom FIID dan
+     PART NO sudah memakai sticky left, menambah satu lagi di sini bikin
+     tumpang tindih waktu tabel digulir ke samping. */
+  .fc-table .fc-lapis { min-width: 94px; padding: 4px 8px; white-space: nowrap;
+    font-size: 0.6875rem; font-weight: 700; text-align: left;
+    border-right: 2px solid var(--border); }
+  .fc-table thead .fc-lapis-judul { font-size: 0.625rem; color: var(--muted); }
+  .fc-table .fc-lapis-forecast  { color: var(--text); }
+  .fc-table .fc-lapis-stock_min { color: var(--warning, #F59E0B); }
+  .fc-table .fc-lapis-std_stock { color: var(--primary, #6366F1); }
+  /* Sel keterangan yang menyatu tiga baris, ditaruh di tengah. */
+  .fc-table td.fc-gabung { vertical-align: middle; }
+  /* Garis tebal hanya di awal tiap part, bukan antar lapis -- supaya
+     kelihatan tiga baris ini satu kelompok. */
+  .fc-table tbody tr.fc-part-awal > td { border-top: 2px solid var(--border); }
   .fc-table td.fc-libur { background: color-mix(in srgb, var(--border) 35%, transparent); }
   /* Kartu Forecast memanjang sampai dasar layar; yang bergulir isinya,
      bukan halamannya. Tingginya dipasang lewat JS (fcPasTinggi) karena
@@ -539,6 +554,7 @@
                         <th class="fc-info">Forecast</th>
                         <th class="fc-info">ORDER/<br>DAY</th>
                         <th class="fc-info fc-info-akhir">Stock<br>STO</th>
+                        <th class="fc-lapis fc-lapis-judul">JENIS</th>
                         <template x-for="d in fcDays" :key="'fc-h-'+d">
                           <th class="pv-day" :class="fcIsSunday(d) ? 'pv-sunday' : ''" x-text="d"></th>
                         </template>
@@ -546,40 +562,83 @@
                       </tr>
                     </thead>
                     <tbody>
+                      <!-- Satu part = tiga baris (Daily Forecast / Stock Min /
+                           Std Stock), meniru tab "Forecast Terbaru" di sheet.
+                           Kolom keterangan ditulis sekali lalu menyatu ke bawah
+                           lewat rowspan, jadi mata tidak membaca part number
+                           yang sama tiga kali. -->
                       <template x-for="r in fcRows" :key="'fc-r-'+r.fiid">
-                        <tr>
-                          <td class="pv-sticky-1 mono" x-text="r.fiid"></td>
-                          <td class="pv-sticky-2 mono" x-text="r.part_number || '-'"></td>
-                          <td class="fc-info" x-text="r.model || ''"></td>
-                          <td class="fc-info mono" x-text="r.sebango || ''"></td>
-                          <td class="fc-info" x-text="r.packaging || ''"></td>
-                          <td class="fc-info mono fc-angka" x-text="fcAngka(r.spq)"></td>
-                          <td class="fc-info mono fc-angka" x-text="fcAngka(r.total_forecast)"></td>
-                          <td class="fc-info mono fc-angka" x-text="fcAngka(r.order_per_day)"></td>
-                          <td class="fc-info mono fc-angka fc-info-akhir" x-text="fcAngka(r.stock_sto)"></td>
-                          <template x-for="d in fcDays" :key="'fc-c-'+r.fiid+'-'+d">
-                            <td class="mono fc-sel" :class="fcHariKerjaTgl(d) ? '' : 'fc-libur'"
-                                x-text="fcNilaiTeks(r.fiid, d)"></td>
-                          </template>
-                          <td class="pv-total mono" x-text="fcRowTotal(r.fiid)"></td>
-                        </tr>
+                        <template x-for="(lp, li) in FC_LAPIS" :key="'fc-r-'+r.fiid+'-'+lp.kunci">
+                          <tr :class="li === 0 ? 'fc-part-awal' : ''">
+                            <template x-if="li === 0">
+                              <td class="pv-sticky-1 mono fc-gabung" rowspan="3" x-text="r.fiid"></td>
+                            </template>
+                            <template x-if="li === 0">
+                              <td class="pv-sticky-2 mono fc-gabung" rowspan="3" x-text="r.part_number || '-'"></td>
+                            </template>
+                            <template x-if="li === 0">
+                              <td class="fc-info fc-gabung" rowspan="3" x-text="r.model || ''"></td>
+                            </template>
+                            <template x-if="li === 0">
+                              <td class="fc-info mono fc-gabung" rowspan="3" x-text="r.sebango || ''"></td>
+                            </template>
+                            <template x-if="li === 0">
+                              <td class="fc-info fc-gabung" rowspan="3" x-text="r.packaging || ''"></td>
+                            </template>
+                            <template x-if="li === 0">
+                              <td class="fc-info mono fc-angka fc-gabung" rowspan="3" x-text="fcAngka(r.spq)"></td>
+                            </template>
+                            <template x-if="li === 0">
+                              <td class="fc-info mono fc-angka fc-gabung" rowspan="3" x-text="fcAngka(r.total_forecast)"></td>
+                            </template>
+                            <template x-if="li === 0">
+                              <td class="fc-info mono fc-angka fc-gabung" rowspan="3" x-text="fcAngka(r.order_per_day)"></td>
+                            </template>
+                            <template x-if="li === 0">
+                              <td class="fc-info mono fc-angka fc-gabung fc-info-akhir" rowspan="3" x-text="fcAngka(r.stock_sto)"></td>
+                            </template>
+                            <td class="fc-lapis" :class="'fc-lapis-' + lp.kunci" x-text="lp.nama"></td>
+                            <template x-for="d in fcDays" :key="'fc-c-'+r.fiid+'-'+lp.kunci+'-'+d">
+                              <td class="mono fc-sel" :class="fcHariKerjaTgl(d) ? '' : 'fc-libur'"
+                                  x-text="fcNilaiTeks(r.fiid, lp.kunci, d)"></td>
+                            </template>
+                            <td class="pv-total mono" x-text="fcRowTotal(r.fiid, lp.kunci)"></td>
+                          </tr>
+                        </template>
                       </template>
 
-                      <tr class="pv-calc-row pv-row-sep">
-                        <td class="pv-sticky-1">Total</td>
-                        <td class="pv-sticky-2">semua baris</td>
-                        <td class="fc-info"></td>
-                        <td class="fc-info"></td>
-                        <td class="fc-info"></td>
-                        <td class="fc-info"></td>
-                        <td class="fc-info mono fc-angka" x-text="fcTotalForecastSemua()"></td>
-                        <td class="fc-info mono fc-angka" x-text="fcTotalOrderDay()"></td>
-                        <td class="fc-info fc-info-akhir"></td>
-                        <template x-for="d in fcDays" :key="'fc-td-'+d">
-                          <td class="mono" x-text="fcColTotal(d)"></td>
-                        </template>
-                        <td class="pv-total mono" x-text="fcGrandTotal()"></td>
-                      </tr>
+                      <!-- Baris total dibuat per lapis juga. Menjumlahkan
+                           Daily Forecast dengan Stock Min jadi satu angka
+                           tidak ada artinya -- yang satu rencana kirim, yang
+                           satu batas stok. -->
+                      <template x-for="(lp, li) in FC_LAPIS" :key="'fc-tot-'+lp.kunci">
+                        <tr class="pv-calc-row" :class="li === 0 ? 'pv-row-sep' : ''">
+                          <template x-if="li === 0">
+                            <td class="pv-sticky-1 fc-gabung" rowspan="3">Total</td>
+                          </template>
+                          <template x-if="li === 0">
+                            <td class="pv-sticky-2 fc-gabung" rowspan="3">semua part</td>
+                          </template>
+                          <template x-if="li === 0"><td class="fc-info fc-gabung" rowspan="3"></td></template>
+                          <template x-if="li === 0"><td class="fc-info fc-gabung" rowspan="3"></td></template>
+                          <template x-if="li === 0"><td class="fc-info fc-gabung" rowspan="3"></td></template>
+                          <template x-if="li === 0"><td class="fc-info fc-gabung" rowspan="3"></td></template>
+                          <template x-if="li === 0">
+                            <td class="fc-info mono fc-angka fc-gabung" rowspan="3" x-text="fcTotalForecastSemua()"></td>
+                          </template>
+                          <template x-if="li === 0">
+                            <td class="fc-info mono fc-angka fc-gabung" rowspan="3" x-text="fcTotalOrderDay()"></td>
+                          </template>
+                          <template x-if="li === 0">
+                            <td class="fc-info fc-gabung fc-info-akhir" rowspan="3"></td>
+                          </template>
+                          <td class="fc-lapis" :class="'fc-lapis-' + lp.kunci" x-text="lp.nama"></td>
+                          <template x-for="d in fcDays" :key="'fc-td-'+lp.kunci+'-'+d">
+                            <td class="mono" x-text="fcColTotal(lp.kunci, d)"></td>
+                          </template>
+                          <td class="pv-total mono" x-text="fcGrandTotal(lp.kunci)"></td>
+                        </tr>
+                      </template>
                     </tbody>
                   </table>
                 </div>
@@ -591,7 +650,7 @@
                 <button type="button" class="btn-secondary" @click="fetchForecast()" :disabled="fcSaving">Muat Ulang</button>
               </div>
               <p class="hint" style="margin-top:12px;">
-                Angka forecast datang dari tab <b>Forecast</b> di spreadsheet Delivery Plan dan
+                Angka forecast datang dari tab <b>Forecast Terbaru</b> di spreadsheet Delivery Plan dan
                 tidak bisa diketik di sini &mdash; kiriman berikutnya akan menimpanya. Betulkan di
                 sheetnya, angkanya ikut berubah sekitar semenit kemudian.
               </p>
@@ -716,7 +775,14 @@ function perencanaanPage() {
     // model, sebango, packaging, spq, total_forecast, order_per_day,
     // stock_sto, urutan }.
     fcRows: [],
-    fcGrid: {},           // fcGrid[fiid][tanggal] = angka dari sheet
+    fcGrid: {},           // fcGrid[fiid][lapis][tanggal] = angka dari sheet
+    // Tiga lapis dari tab "Forecast Terbaru". Urutannya menentukan urutan
+    // baris di tabel, jadi sama dengan urutan di sheet.
+    FC_LAPIS: [
+      { kunci: "forecast",  nama: "Daily Forecast" },
+      { kunci: "stock_min", nama: "Stock Min" },
+      { kunci: "std_stock", nama: "Std Stock" },
+    ],
     fcHariKerja: "",      // satu angka untuk sebulan
     fcLibur: new Set(),      // tanggal merah bulan ini (hari_libur)
     fcGantiHari: new Set(),  // akhir pekan yang dijadikan hari kerja
@@ -1061,34 +1127,38 @@ function perencanaanPage() {
       const n = Number(v);
       return Number.isFinite(n) ? n.toLocaleString("en-US") : "";
     },
-    fcNilai(fiid, d) {
-      const v = this.fcGrid[fiid] ? this.fcGrid[fiid][d] : undefined;
+    // Semua pembaca angka sekarang wajib menyebut lapisnya. Tanpa itu,
+    // tiga lapis yang bertumpuk di satu tanggal akan saling menimpa dan
+    // yang tampil tinggal lapis terakhir yang kebetulan terbaca.
+    fcNilai(fiid, lapis, d) {
+      const p = this.fcGrid[fiid];
+      const v = p && p[lapis] ? p[lapis][d] : undefined;
       return v === undefined || v === null ? null : Number(v);
     },
-    fcNilaiTeks(fiid, d) {
-      const n = this.fcNilai(fiid, d);
+    fcNilaiTeks(fiid, lapis, d) {
+      const n = this.fcNilai(fiid, lapis, d);
       return n === null || !Number.isFinite(n) ? "" : n.toLocaleString("en-US");
     },
-    fcRowTotal(fiid) {
+    fcRowTotal(fiid, lapis) {
       let sum = 0, ada = false;
       for (const d of this.fcDays) {
-        const n = this.fcNilai(fiid, d);
+        const n = this.fcNilai(fiid, lapis, d);
         if (n !== null && Number.isFinite(n)) { sum += n; ada = true; }
       }
       return ada ? sum.toLocaleString("en-US") : "";
     },
-    fcColTotal(d) {
+    fcColTotal(lapis, d) {
       let sum = 0, ada = false;
       for (const r of this.fcRows) {
-        const n = this.fcNilai(r.fiid, d);
+        const n = this.fcNilai(r.fiid, lapis, d);
         if (n !== null && Number.isFinite(n)) { sum += n; ada = true; }
       }
       return ada ? sum.toLocaleString("en-US") : "";
     },
-    fcGrandTotal() {
+    fcGrandTotal(lapis) {
       let sum = 0, ada = false;
       for (const r of this.fcRows) for (const d of this.fcDays) {
-        const n = this.fcNilai(r.fiid, d);
+        const n = this.fcNilai(r.fiid, lapis, d);
         if (n !== null && Number.isFinite(n)) { sum += n; ada = true; }
       }
       return ada ? sum.toLocaleString("en-US") : "";
@@ -1123,6 +1193,38 @@ function perencanaanPage() {
         el.style.height = Math.max(320, sisa) + "px";
       });
     },
+    // Angka harian diambil bertahap per 1.000 baris.
+    //
+    // PostgREST memotong hasil di 1.000 baris tanpa pesan apa pun. Waktu
+    // masih satu lapis, sebulan cuma 19 part x 31 hari = 589 baris, jadi
+    // tidak pernah kena. Begitu jadi tiga lapis, 1.767 baris, dan 767 di
+    // antaranya hilang diam-diam -- di layar kelihatan seperti sebagian
+    // part tidak punya Stock Min / Std Stock, padahal datanya lengkap.
+    //
+    // Memakai .limit() besar tidak menyelesaikan: batas sebenarnya ada di
+    // sisi server. Yang berhasil adalah meminta per potongan dengan
+    // .range() sampai potongan terakhir lebih pendek dari ukurannya.
+    async fcAmbilHarian(start, end) {
+      const UKURAN = 1000, BATAS_PUTARAN = 50;
+      const semua = [];
+      for (let putaran = 0; putaran < BATAS_PUTARAN; putaran++) {
+        const dari = putaran * UKURAN;
+        const { data, error } = await supabaseClient
+          .from("forecast_part_harian")
+          .select("fiid,tanggal,jenis,qty")
+          .gte("tanggal", start).lte("tanggal", end)
+          .order("fiid", { ascending: true })
+          .order("tanggal", { ascending: true })
+          .order("jenis", { ascending: true })
+          .range(dari, dari + UKURAN - 1);
+        if (error) return { data: null, error };
+        const potongan = data || [];
+        semua.push(...potongan);
+        if (potongan.length < UKURAN) break;
+      }
+      return { data: semua, error: null };
+    },
+
     async fetchForecast() {
       this.fcLoading = true;
       this.fcRows = [];
@@ -1136,8 +1238,7 @@ function perencanaanPage() {
         const end = localDateStr(new Date(this.fcYear, this.fcMonth - 1, lastDay));
         const [barisRes, hariRes, hkRes, liburRes] = await Promise.all([
           supabaseClient.from("forecast_part_bulanan").select("*").eq("periode", start),
-          supabaseClient.from("forecast_part_harian").select("fiid,tanggal,qty")
-            .gte("tanggal", start).lte("tanggal", end),
+          this.fcAmbilHarian(start, end),
           supabaseClient.from("hari_kerja_bulanan").select("hari_kerja").eq("periode", start),
           supabaseClient.from("hari_libur").select("tanggal,jenis")
             .gte("tanggal", start).lte("tanggal", end),
@@ -1169,7 +1270,11 @@ function perencanaanPage() {
           // new Date(), supaya tidak bergeser gara-gara UTC.
           const d = Number(String(row.tanggal).slice(8, 10));
           if (!d) continue;
-          (this.fcGrid[row.fiid] || (this.fcGrid[row.fiid] = {}))[d] = row.qty;
+          // Baris lama (sebelum ada kolom jenis) dianggap lapis forecast,
+          // supaya data Desember yang sudah masuk tidak hilang dari layar.
+          const lapis = row.jenis || "forecast";
+          const part = this.fcGrid[row.fiid] || (this.fcGrid[row.fiid] = {});
+          (part[lapis] || (part[lapis] = {}))[d] = row.qty;
         }
         const hk = (hkRes.data || [])[0];
         this.fcHariKerja = hk && hk.hari_kerja ? String(hk.hari_kerja) : "";
