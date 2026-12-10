@@ -294,6 +294,7 @@
 
 </style>
 
+<script src="assets/cuti-jatah.js"></script>
 <script src="assets/pengaturan.js"></script>
 <script defer src="assets/vendor/alpine-3.17.5.min.js"></script>
 <script src="assets/vendor/supabase-2.119.2.js"></script>
@@ -928,6 +929,11 @@
                 <p class="hint" style="margin-bottom:14px;">
                   Menampilkan inputan semua orang. Kosongkan Bulan untuk melihat
                   satu tahun penuh.
+                  <span x-show="rkTanggal" style="font-weight:700;">
+                    Sedang menampilkan siapa saja yang tidak masuk pada
+                    <span x-text="rkTanggalLabel()"></span> &mdash; termasuk cuti beberapa hari
+                    yang melewati tanggal itu.
+                  </span>
                 </p>
 
                 <div class="form-grid" style="margin-bottom:12px;">
@@ -941,7 +947,7 @@
                     </select>
                   </div>
                   <div class="field"><label>Bulan</label>
-                    <select x-model="rkBulan" @change="fetchRekap()">
+                    <select x-model="rkBulan" @change="fetchRekap()" :disabled="!!rkTanggal">
                       <option value="">Semua bulan</option>
                       <template x-for="(nm, i) in BULAN_LABELS" :key="'rk-bl-'+i">
                         <option :value="String(i+1)" x-text="nm"></option>
@@ -949,9 +955,20 @@
                     </select>
                   </div>
                   <div class="field"><label>Tahun</label>
-                    <select x-model.number="rkTahun" @change="fetchRekap()">
+                    <select x-model.number="rkTahun" @change="fetchRekap()" :disabled="!!rkTanggal">
                       <template x-for="y in kwYearOptions" :key="'rk-th-'+y"><option :value="y" x-text="y"></option></template>
                     </select>
+                  </div>
+                  <!-- Picker tanggal: melihat siapa saja yang tidak masuk pada satu
+                       hari tertentu. Kalau diisi, dia MENGGANTIKAN Bulan & Tahun --
+                       dua-duanya dinonaktifkan supaya tidak ada penyaring yang
+                       diam-diam saling bertabrakan. -->
+                  <div class="field"><label>Tanggal</label>
+                    <div style="display:flex; gap:6px; align-items:center;">
+                      <input type="date" x-model="rkTanggal" @change="fetchRekap()" style="flex:1 1 auto;">
+                      <button type="button" class="btn-secondary btn-sm" x-show="rkTanggal"
+                              @click="rkTanggal = ''; fetchRekap()" title="Kembali ke tampilan bulan/tahun">&#10005;</button>
+                    </div>
                   </div>
                   <div class="field"><label>Cari karyawan</label>
                     <input type="text" x-model="rkCari" placeholder="NIK atau nama">
@@ -1854,12 +1871,9 @@ function dataKaryawanPage() {
     //
     // `tahun` di tabel cuti_jatah = TAHUN AWAL periode.
     // Jadi periode "25-26" (Apr 2025 .. Mar 2026) disimpan sebagai 2025.
-    CT_PERIODE: [
-      { key: 2025, label: "25-26" },
-      { key: 2026, label: "26-27" },
-      { key: 2027, label: "27-28" },
-      { key: 2028, label: "28-29" },
-    ],
+    // Daftar periodenya pindah ke assets/cuti-jatah.js supaya halaman ini
+    // dan input-attendance.html memakai daftar yang sama persis.
+    CT_PERIODE: CUTI_PERIODE,
     ctCari: "",
     ctLoading: false,
     ctSaving: false,
@@ -1868,7 +1882,7 @@ function dataKaryawanPage() {
     ctKaryawan: [],
     ctJatahAwal: {},       // { nik: { tahun: jatah } } dari server
     ctJatahEdit: {},       // { nik: { tahun: jatah } } yang lagi diketik
-    ctTerpakai: {},        // { nik: total hari Cuti Tahunan sepanjang periode }
+    ctHitung: {},   // { nik: {jatah, terpakai, sisa, adaJatah} } dari assets/cuti-jatah.js
     ctFmt(n) {
       const v = Number(n);
       if (!Number.isFinite(v)) return "0";
@@ -1962,10 +1976,9 @@ function dataKaryawanPage() {
       this.ctError = "";
       try {
         const tahunList = this.CT_PERIODE.map((p) => p.key);
-        // Rentang tanggal seluruh periode: 1 Apr tahun pertama s/d 31 Mar
-        // setelah tahun terakhir -- karena tahun fiskal mulai bulan April.
-        const mulai = tahunList[0] + "-04-01";
-        const akhir = (tahunList[tahunList.length - 1] + 1) + "-03-31";
+        // Rentang pengambilan data: seluruh daftar periode. Penyaringan ke
+        // periode yang BENAR-BENAR sudah berjalan dikerjakan hitungSisaCuti().
+        const { dari: mulai, sampai: akhir } = cutiRentangAmbil();
 
         const [karRes, jatahRes, cutiRes] = await Promise.all([
           supabaseClient.from("karyawan_master").select("nik,nama").order("nama"),
@@ -2003,30 +2016,24 @@ function dataKaryawanPage() {
         this.ctJatahAwal = awal;
         this.ctJatahEdit = edit;
 
-        this.ctTerpakai = this.hitungTerpakaiCuti(cutiRes.data);
+        // Dihitung oleh assets/cuti-jatah.js -- satu aturan untuk halaman ini
+        // dan kartu Sisa Cuti di Input Attendance.
+        this.ctHitung = hitungSisaCuti(jatahRes.data, cutiRes.data);
       } finally {
         this.ctLoading = false;
       }
     },
-    // { nik: total hari } -- hanya Cuti Tahunan yang memotong jatah
-    hitungTerpakaiCuti(rows) {
-      const pakai = {};
-      (rows || []).forEach((r) => {
-        if (r.jenis_cuti !== "Cuti Tahunan") return;
-        pakai[r.nik] = (pakai[r.nik] || 0) + Number(r.jumlah_hari ?? 1);
-      });
-      return pakai;
-    },
+
     // Segarkan HANYA angka Terpakai/Sisa (dipanggil realtime). Kolom jatah
     // tidak disentuh, jadi angka yang sedang diketik admin tidak hilang.
     async refreshTerpakaiCuti() {
       const tahunList = this.CT_PERIODE.map((p) => p.key);
-      const mulai = tahunList[0] + "-04-01";
-      const akhir = (tahunList[tahunList.length - 1] + 1) + "-03-31";
+      const { dari: mulai, sampai: akhir } = cutiRentangAmbil();
       const { data, error } = await supabaseClient.from("attendance_leave")
         .select("nik,jenis_cuti,jumlah_hari,tanggal")
         .eq("jenis", "cuti").gte("tanggal", mulai).lte("tanggal", akhir);
-      if (!error) this.ctTerpakai = this.hitungTerpakaiCuti(data);
+      const jatah = await supabaseClient.from("cuti_jatah").select("nik,tahun,jatah").in("tahun", tahunList);
+      if (!error && !jatah.error) this.ctHitung = hitungSisaCuti(jatah.data, data);
     },
     // Ada angka jatah yang sudah diketik tapi belum disimpan?
     ctAdaPerubahan() {
@@ -2045,8 +2052,13 @@ function dataKaryawanPage() {
         .filter((k) => !cari || String(k.nik).toLowerCase().includes(cari) || String(k.nama || "").toLowerCase().includes(cari))
         .map((k) => {
           const baris = this.ctJatahEdit[k.nik] || {};
-          const total = this.CT_PERIODE.reduce((a, p) => a + (Number(baris[p.key]) || 0), 0);
-          const terpakai = Number(this.ctTerpakai[k.nik] || 0);
+          // Hanya periode yang sudah berjalan yang dijumlahkan. Kolom periode
+          // mendatang boleh diisi lebih awal waktu kartunya turun, tapi belum
+          // menambah sisa cuti sampai tanggal 1 April periode itu tiba.
+          // Dihitung dari angka yang SEDANG DIKETIK, bukan dari server, supaya
+          // Total & Sisa ikut berubah saat admin mengetik.
+          const total = cutiPeriodeBerjalan().reduce((a, p) => a + (Number(baris[p.key]) || 0), 0);
+          const terpakai = Number((this.ctHitung[k.nik] || {}).terpakai || 0);
           return { nik: k.nik, nama: k.nama, total, terpakai, sisa: total - terpakai };
         });
     },
@@ -2099,6 +2111,7 @@ function dataKaryawanPage() {
     ctSub: "jatah",        // sub-tab aktif: "jatah" | "rekap"
     rkJenis: "",
     rkBulan: "",
+    rkTanggal: "",      // "YYYY-MM-DD"; kalau terisi, mengganti rkBulan & rkTahun
     rkTahun: new Date().getFullYear(),
     rkCari: "",
     rkRows: [],
@@ -2119,25 +2132,48 @@ function dataKaryawanPage() {
     rkPenginput(r) {
       return this.rkProfiles[r.created_by] || "-";
     },
+    // "Rabu, 30 Desember 2026" -- dirakit dari teksnya langsung, bukan lewat
+    // new Date(), supaya tanggalnya tidak bergeser sehari karena UTC.
+    rkTanggalLabel() {
+      const t = String(this.rkTanggal || "");
+      if (t.length < 10) return "";
+      const [y, m, d] = t.split("-").map(Number);
+      const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+      const hari = HARI[new Date(y, m - 1, d).getDay()];
+      return hari + ", " + d + " " + (this.BULAN_LABELS[m - 1] || m) + " " + y;
+    },
     // opts.diam = true -> disegarkan diam-diam (realtime), tabel tidak berkedip
     async fetchRekap(opts = {}) {
       if (!opts.diam) this.rkLoading = true;
       this.rkError = "";
       try {
-        const th = Number(this.rkTahun);
-        let mulai, akhir;
-        if (this.rkBulan) {
-          const bl = Number(this.rkBulan);
-          const lastDay = new Date(th, bl, 0).getDate();
-          mulai = th + "-" + String(bl).padStart(2, "0") + "-01";
-          akhir = th + "-" + String(bl).padStart(2, "0") + "-" + String(lastDay).padStart(2, "0");
+        let q;
+        if (this.rkTanggal) {
+          // Satu tanggal: yang dicari adalah baris yang RENTANGNYA memuat
+          // tanggal itu, bukan yang tanggal mulainya pas di situ. Cuti
+          // 28-30 Des harus ikut muncul waktu dicari tanggal 29, kalau
+          // tidak daftarnya menipu -- orangnya memang tidak masuk hari itu.
+          const d = this.rkTanggal;
+          q = supabaseClient.from("attendance_leave").select("*")
+            .lte("tanggal", d)
+            .or("tanggal_selesai.gte." + d + ",and(tanggal_selesai.is.null,tanggal.eq." + d + ")")
+            .order("nama", { ascending: true }).limit(500);
         } else {
-          mulai = th + "-01-01";
-          akhir = th + "-12-31";
+          const th = Number(this.rkTahun);
+          let mulai, akhir;
+          if (this.rkBulan) {
+            const bl = Number(this.rkBulan);
+            const lastDay = new Date(th, bl, 0).getDate();
+            mulai = th + "-" + String(bl).padStart(2, "0") + "-01";
+            akhir = th + "-" + String(bl).padStart(2, "0") + "-" + String(lastDay).padStart(2, "0");
+          } else {
+            mulai = th + "-01-01";
+            akhir = th + "-12-31";
+          }
+          q = supabaseClient.from("attendance_leave").select("*")
+            .gte("tanggal", mulai).lte("tanggal", akhir)
+            .order("tanggal", { ascending: false }).limit(500);
         }
-        let q = supabaseClient.from("attendance_leave").select("*")
-          .gte("tanggal", mulai).lte("tanggal", akhir)
-          .order("tanggal", { ascending: false }).limit(500);
         if (this.rkJenis) q = q.eq("jenis", this.rkJenis);
 
         const [rowsRes, profRes, liburRes] = await Promise.all([

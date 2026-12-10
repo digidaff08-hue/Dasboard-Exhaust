@@ -25,12 +25,17 @@
     background: #f6f7fb;
   }
   [data-theme="dark"] .hub-decor { background: var(--bg); }
-  /* Panel dibuat tembus pandang supaya dekorasinya terlihat,
-     bordernya dipertegas sebagai gantinya. */
+  /* Halaman ini tanpa kotak kartu sama sekali: isinya langsung duduk di
+     atas halaman, dekorasi latar ikut terlihat. Yang memberi batas
+     sekarang isi masing-masing bagian sendiri (tabel punya garis tepi,
+     kartu pengajuan punya garis tepi), bukan kotak besar di baliknya.
+     Hanya berlaku di halaman ini. */
   .main .panel {
     background: transparent !important;
     box-shadow: none !important;
-    border: 1.5px solid color-mix(in srgb, var(--border) 70%, var(--muted)) !important;
+    border: 0 !important;
+    border-radius: 0;
+    padding: 0;
   }
   .page-header { background: transparent !important; }
 
@@ -123,7 +128,6 @@
     .la-span2 { grid-column: auto; }
 
     /* Panel & form lebih rapat */
-    .main .panel { padding: 14px; border-radius: 10px; }
     .main .panel-title { font-size: 0.875rem; }
     .form-grid { gap: 10px; margin-bottom: 12px; }
     .field label { font-size: 0.6875rem; }
@@ -181,11 +185,9 @@
      Jatah digambar sebagai deret kotak kecil, satu kotak = satu hari.
      Kotak gelap = sudah dipakai, kotak terang = masih ada. Sekali lihat
      ketahuan tinggal berapa, tanpa perlu membaca angka dulu. */
-  /* Kartu cuti tampil tanpa garis tepi, menyatu dengan latar halaman. */
-  /* Aturan .main .panel di halaman ini memakai !important, jadi di sini
-     perlu !important juga supaya garis tepinya benar-benar hilang. */
-  .main .panel.panel-cuti { border: 0 !important; background: transparent !important;
-    box-shadow: none !important; padding-left: 0; padding-right: 0; }
+  /* (Dulu kartu cuti perlu aturan sendiri untuk menghapus garis tepinya.
+     Sekarang semua panel di halaman ini memang sudah tanpa kotak, jadi
+     aturan itu tidak diperlukan lagi.) */
 
   .cuti { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 28px; align-items: start; }
 
@@ -240,6 +242,165 @@
   .cuti-list li.khusus .cuti-sisa { color: var(--muted); font-weight: 600; }
   .cuti-kosong { margin: 14px 0 0; font-size: 0.875rem; color: var(--muted); }
   .cuti-catatan { margin: 12px 0 0; font-size: 0.75rem; color: var(--muted); }
+
+  /* ===== Tab Data Cuti: papan mingguan =====
+     Kartunya memanjang sampai dasar layar; yang bergulir isi tabelnya,
+     bukan halamannya. Tingginya dipasang lewat JS (dcPasTinggi) karena
+     jarak dari atas layar berbeda tergantung header dan sidebar. */
+  .dc-penuh { display: flex; flex-direction: column; min-height: 0; }
+  .dc-penuh > .dc-wrap { flex: 1 1 0; min-height: 180px; }
+
+  .dc-head { display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+  .dc-judul { margin: 0; font-size: 0.9375rem; font-weight: 800; color: var(--text);
+    letter-spacing: -0.01em; }
+  .dc-sub { margin: 3px 0 0; font-size: 0.75rem; color: var(--muted); }
+  .dc-sub b { color: var(--text); font-weight: 700; }
+  /* Navigasi minggu: satu kelompok tombol menyatu, bukan tombol terpisah-pisah. */
+  .dc-nav { display: flex; align-items: stretch; gap: 0;
+    border: 1px solid var(--border); border-radius: 9px; overflow: hidden;
+    background: var(--panel); }
+  .dc-nav button { border: 0; background: transparent; cursor: pointer;
+    font-family: var(--font-ui); color: var(--text);
+    padding: 0 12px; display: flex; align-items: center; justify-content: center;
+    transition: background 0.12s; }
+  .dc-nav button:hover { background: var(--panel-2); }
+  .dc-nav .dc-panah { font-size: 0.75rem; color: var(--muted); width: 34px; padding: 0; }
+  .dc-nav .dc-panah:hover { color: var(--text); }
+  .dc-rentang { display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding: 6px 16px; min-width: 12.5em;
+    border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+  .dc-rentang-tgl { font-family: var(--font-mono); font-size: 0.8125rem;
+    font-weight: 700; color: var(--text); white-space: nowrap; }
+  .dc-rentang-ket { font-size: 0.625rem; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--muted); margin-top: 1px; }
+  .dc-kini-btn { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--amber) !important; }
+
+  /* Di HP tabelnya digeser ke samping, bukan dikecilkan sampai nama terpotong. */
+  .dc-wrap { overflow: auto; -webkit-overflow-scrolling: touch;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+  /* 7 kolom x 132px: masih terbaca di laptop 1366, dan di HP tinggal digeser. */
+  .dc-tabel { width: 100%; min-width: 924px; border-collapse: separate;
+    border-spacing: 0; table-layout: fixed; }
+
+  /* Kepala tabel menempel di atas waktu isinya digulir. */
+  .dc-tabel thead th { position: sticky; top: 0; z-index: 2;
+    background: var(--panel-2); padding: 9px 8px 10px; text-align: center;
+    border-bottom: 1px solid var(--border); vertical-align: top; }
+  .dc-tabel thead th + th, .dc-tabel tbody td + td { border-left: 1px solid var(--border); }
+  .dc-hari { display: block; font-size: 0.625rem; font-weight: 800; letter-spacing: 0.1em;
+    color: var(--muted); text-transform: uppercase; }
+  .dc-tgl { display: block; font-family: var(--font-mono); font-size: 0.875rem;
+    font-weight: 700; color: var(--text); margin-top: 2px; letter-spacing: -0.02em; }
+  /* Jumlah orang sebagai lencana, bukan teks lepas -- supaya kepadatan
+     tiap hari langsung terbaca tanpa menghitung nama. */
+  .dc-jml { display: inline-block; margin-top: 5px; padding: 1px 8px;
+    border-radius: 999px; font-size: 0.625rem; font-weight: 700;
+    color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); }
+  .dc-jml-ramai { color: #fff; background: var(--red); }
+  .dc-jml-kosong { opacity: 0.45; }
+
+  .dc-tabel tbody td { height: 30px; padding: 2px 7px; vertical-align: middle;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); }
+  .dc-tabel tbody tr:last-child td { border-bottom: 0; }
+
+  /* Kolom hari ini: pita di kepala + latar tipis sampai ke bawah. */
+  .dc-th-kini { box-shadow: inset 0 3px 0 var(--green); }
+  .dc-th-kini .dc-tgl { color: var(--green); }
+  .dc-td-kini { background: color-mix(in srgb, var(--green) 4%, transparent); }
+  /* Sabtu & Minggu tetap ditampilkan -- kadang ada lembur atau cuti yang
+     diinput admin lewat SQL -- tapi diredupkan supaya hari kerja yang
+     menonjol dan mata tidak salah mendarat. */
+  .dc-th-pekan { background: color-mix(in srgb, var(--muted) 10%, var(--panel-2)); }
+  .dc-th-pekan .dc-hari, .dc-th-pekan .dc-tgl { color: var(--muted); }
+  .dc-td-pekan { background: color-mix(in srgb, var(--muted) 5%, transparent); }
+  /* Kalau hari ini jatuh di akhir pekan, tanda "hari ini" yang menang. */
+  .dc-td-kini.dc-td-pekan { background: color-mix(in srgb, var(--green) 4%, transparent); }
+  .dc-th-kini .dc-tgl { color: var(--green); }
+
+  /* Nama sebagai keping dengan garis warna di kiri -- jenis cutinya
+     terbaca dari warnanya, tidak perlu membaca keterangan dulu. */
+  /* Kolomnya sekarang 7, jadi lebih sempit. Nama panjang seperti
+     "MOCHAMMAD PRASTYA BUDY DEWANTARA" dibiarkan turun ke baris kedua --
+     dipotong titik-titik malah bikin orangnya tidak dikenali. Lebih dari
+     dua baris baru dipotong; nama utuhnya tetap ada di tooltip. */
+  .dc-n { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    padding: 3px 7px 3px 8px; border-radius: 5px;
+    border-left: 3px solid var(--green);
+    background: color-mix(in srgb, var(--green) 7%, transparent);
+    font-size: 0.6875rem; font-weight: 700; color: var(--text);
+    line-height: 14px; overflow: hidden;
+    /* style.css global memasang `tbody td { white-space: nowrap }` --
+       tanpa dibatalkan di sini, nama panjang terpotong di tengah kata. */
+    white-space: normal; overflow-wrap: anywhere;
+    /* Pengunci tinggi: tepat dua baris, 14px masing-masing. Angkanya
+       sengaja bulat -- dengan line-height pecahan (1.25em = 13,75px),
+       sisa 0,5px membuat puncak huruf baris ketiga mengintip di bawah
+       potongan -webkit-line-clamp. */
+    box-sizing: content-box; max-height: 28px; }
+  .dc-khusus { border-left-color: var(--amber);
+    background: color-mix(in srgb, var(--amber) 8%, transparent); }
+  .dc-tunggu { border-left-color: var(--red);
+    background: color-mix(in srgb, var(--red) 9%, transparent);
+    color: var(--red); }
+
+  .dc-ket { display: flex; gap: 18px; flex-wrap: wrap; align-items: center;
+    margin-top: 12px; font-size: 0.6875rem; color: var(--muted); flex: 0 0 auto; }
+  .dc-ket span.dc-item { display: inline-flex; align-items: center; gap: 7px; }
+  .dc-dot { width: 9px; height: 9px; border-radius: 3px; background: var(--green); }
+  .dc-dot-khusus { background: var(--amber); }
+  .dc-dot-tunggu { background: var(--red); }
+  .dc-muat { font-style: italic; margin-left: auto; }
+
+  @media (max-width: 720px) {
+    .dc-head { align-items: stretch; }
+    .dc-nav { width: 100%; }
+    .dc-rentang { flex: 1; }
+  }
+
+  /* ===== Tab Perlu Disetujui: kepala + riwayat keputusan ===== */
+  .ap-head { display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+  .ap-seg { display: flex; border: 1px solid var(--border); border-radius: 9px;
+    overflow: hidden; background: var(--panel); }
+  .ap-seg button { border: 0; background: transparent; cursor: pointer;
+    font-family: var(--font-ui); font-size: 0.75rem; font-weight: 700;
+    color: var(--muted); padding: 7px 15px; display: flex; align-items: center; gap: 6px;
+    transition: background 0.12s, color 0.12s; }
+  .ap-seg button + button { border-left: 1px solid var(--border); }
+  .ap-seg button:hover { background: var(--panel-2); color: var(--text); }
+  .ap-seg button.aktif { background: var(--amber); color: #fff; }
+  .ap-seg-n { background: var(--red); color: #fff; border-radius: 999px;
+    padding: 0 6px; font-size: 0.625rem; }
+  .ap-seg button.aktif .ap-seg-n { background: rgba(255,255,255,0.3); }
+
+  .ap-saring { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .ap-saring button { border: 1px solid var(--border); background: var(--panel);
+    border-radius: 999px; padding: 4px 13px; cursor: pointer;
+    font-family: var(--font-ui); font-size: 0.6875rem; font-weight: 700; color: var(--muted); }
+  .ap-saring button:hover { color: var(--text); }
+  .ap-saring button.aktif { background: var(--text); border-color: var(--text); color: var(--panel); }
+  .ap-cari { margin-left: auto; max-width: 190px; font-size: 0.75rem; padding: 5px 10px; }
+
+  /* Satu keputusan = satu baris ramping. Sengaja TIDAK sebesar kartu
+     pengajuan yang menunggu -- riwayat untuk dipindai, bukan dikerjakan. */
+  .ap-rw { display: flex; gap: 11px; align-items: flex-start;
+    padding: 9px 12px; border: 1px solid var(--border); border-left-width: 3px;
+    border-radius: 8px; margin-bottom: 7px; background: var(--panel-2); }
+  .ap-rw-ok { border-left-color: var(--green); }
+  .ap-rw-no { border-left-color: var(--red); }
+  .ap-rw-tanda { font-size: 0.8125rem; font-weight: 800; line-height: 1.5; flex: 0 0 auto; }
+  .ap-rw-ok .ap-rw-tanda { color: var(--green); }
+  .ap-rw-no .ap-rw-tanda { color: var(--red); }
+  .ap-rw-isi { min-width: 0; flex: 1; }
+  .ap-rw-atas { display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+  .ap-rw-nama { font-size: 0.8125rem; font-weight: 700; color: var(--text); }
+  .ap-rw-tgl { font-size: 0.75rem; color: var(--text); }
+  .ap-rw-kecil { font-size: 0.6875rem; color: var(--muted); }
+  .ap-rw-bawah { font-size: 0.6875rem; color: var(--muted); margin-top: 2px;
+    display: flex; gap: 8px; flex-wrap: wrap; }
+  .ap-rw-catatan { font-style: italic; }
 
   /* Layar sempit: dua bagian ditumpuk, angka dan kotak jatah mengecil
      mengikuti lebar layar supaya tetap muat di HP kecil. */
@@ -316,6 +477,7 @@
 
 </style>
 
+<script src="assets/cuti-jatah.js"></script>
 <script src="assets/pengaturan.js"></script>
 <script defer src="assets/vendor/alpine-3.17.5.min.js"></script>
 <script src="assets/vendor/supabase-2.119.2.js"></script>
@@ -408,8 +570,11 @@
       <button type="button" class="btn-secondary btn-sm" title="Form Ketidakhadiran" :class="tab === 'form' ? 'btn-primary' : ''" @click="tab = 'form'">Form</button>
       <button type="button" class="btn-secondary btn-sm" title="Sisa Cuti" :class="tab === 'sisa' ? 'btn-primary' : ''" @click="tab = 'sisa'">Sisa Cuti</button>
       <button type="button" class="btn-secondary btn-sm" title="Status Cuti" :class="tab === 'statuscuti' ? 'btn-primary' : ''" @click="tab = 'statuscuti'; loadStatusCutiSaya()">Status</button>
+      <template x-if="canApprove || isAdmin()">
+        <button type="button" class="btn-secondary btn-sm" title="Data Cuti" :class="tab === 'datacuti' ? 'btn-primary' : ''" @click="tab = 'datacuti'; dcBuka()">Data Cuti</button>
+      </template>
       <template x-if="canApprove">
-        <button type="button" class="btn-secondary btn-sm" title="Perlu Disetujui" :class="tab === 'approve' ? 'btn-primary' : ''" @click="tab = 'approve'; loadPendingApprovals()">
+        <button type="button" class="btn-secondary btn-sm" title="Perlu Disetujui" :class="tab === 'approve' ? 'btn-primary' : ''" @click="tab = 'approve'; apSub = 'tunggu'; loadPendingApprovals()">
           Approval<template x-if="pendingCount > 0"><span class="la-mtabs-badge" x-text="pendingCount"></span></template>
         </button>
       </template>
@@ -454,8 +619,11 @@
         <button type="button" class="btn-secondary btn-sm" :class="tab === 'form' ? 'btn-primary' : ''" @click="tab = 'form'">Form Ketidakhadiran</button>
         <button type="button" class="btn-secondary btn-sm" :class="tab === 'sisa' ? 'btn-primary' : ''" @click="tab = 'sisa'">Sisa Cuti</button>
         <button type="button" class="btn-secondary btn-sm" :class="tab === 'statuscuti' ? 'btn-primary' : ''" @click="tab = 'statuscuti'; loadStatusCutiSaya()">Status Cuti</button>
+        <template x-if="canApprove || isAdmin()">
+          <button type="button" class="btn-secondary btn-sm" :class="tab === 'datacuti' ? 'btn-primary' : ''" @click="tab = 'datacuti'; dcBuka()">Data Cuti</button>
+        </template>
         <template x-if="canApprove">
-          <button type="button" class="btn-secondary btn-sm" :class="tab === 'approve' ? 'btn-primary' : ''" @click="tab = 'approve'; loadPendingApprovals()">
+          <button type="button" class="btn-secondary btn-sm" :class="tab === 'approve' ? 'btn-primary' : ''" @click="tab = 'approve'; apSub = 'tunggu'; loadPendingApprovals()">
             Perlu Disetujui<template x-if="pendingCount > 0"><span style="background:#ef4444;color:#fff;border-radius:9px;padding:0 5px;font-size:0.6875rem;margin-left:4px" x-text="pendingCount"></span></template>
           </button>
         </template>
@@ -665,10 +833,21 @@
                   <span class="cuti-tahun" x-text="sisaTahun"></span>
                 </div>
 
-                <p class="cuti-angka" :class="r.sisa < 0 ? 'neg' : (r.sisa === 0 ? 'nol' : '')">
-                  <b x-text="fmtHari(r.sisa)"></b>
-                  <span>hari tersisa</span>
-                </p>
+                <!-- Jatah belum pernah diatur di Data Karyawan -> JANGAN tampilkan
+                     angka. Dulu di sini muncul "12 hari tersisa" dari nilai bawaan,
+                     padahal jatahnya memang belum diisi. -->
+                <template x-if="r.adaJatah">
+                  <p class="cuti-angka" :class="r.sisa < 0 ? 'neg' : (r.sisa === 0 ? 'nol' : '')">
+                    <b x-text="fmtHari(r.sisa)"></b>
+                    <span>hari tersisa</span>
+                  </p>
+                </template>
+                <template x-if="!r.adaJatah">
+                  <p class="cuti-angka nol">
+                    <b style="font-size:1.1rem">Jatah belum diatur</b>
+                    <span>atur di Data Karyawan &rsaquo; Cuti</span>
+                  </p>
+                </template>
 
                 <div class="cuti-pip" role="img"
                      :aria-label="fmtHari(r.terpakai) + ' dari ' + fmtHari(r.jatah) + ' hari jatah sudah dipakai'">
@@ -678,8 +857,11 @@
                 </div>
 
                 <p class="cuti-rinci">
-                  <span class="cuti-stat"><b x-text="fmtHari(r.jatah)"></b> hari jatah</span>
+                  <span class="cuti-stat" x-show="r.adaJatah"><b x-text="fmtHari(r.jatah)"></b> hari jatah</span>
                   <span class="cuti-stat"><b x-text="fmtHari(r.terpakai)"></b> terpakai</span>
+                  <span class="cuti-stat" x-show="r.periode && r.periode.length > 1"
+                        :title="'Jatah periode ' + (r.periode || []).join(' + ') + ' dijumlahkan'"
+                        x-text="'periode ' + (r.periode || []).join(' + ')"></span>
                 </p>
               </section>
 
@@ -699,7 +881,7 @@
                   </template>
                 </ul>
 
-                <p class="cuti-kosong" x-show="!kartuBaris(r).length">Belum ada cuti yang diambil tahun ini.</p>
+                <p class="cuti-kosong" x-show="!kartuBaris(r).length">Belum ada cuti yang diambil di periode ini.</p>
                 <p class="cuti-catatan" x-show="kartuAdaKhusus(r)">Cuti khusus tidak memotong jatah, jadi sisanya tidak berubah.</p>
               </section>
 
@@ -769,11 +951,95 @@
           </div>
         </template>
 
+        <!-- ===== TAB DATA CUTI (papan mingguan) =====
+             Kolom = tanggal (Senin s/d Jumat), isinya nama saja -- meniru
+             papan cuti manual. Dipakai atasan SEBELUM menyetujui: sekali
+             lihat ketahuan hari itu sudah berapa orang kosong. -->
+        <template x-if="tab === 'datacuti' && (canApprove || isAdmin())">
+          <div x-init="dcPasTinggi()" @resize.window="dcPasTinggi()">
+            <div class="panel dc-penuh" id="dc-panel">
+              <div class="dc-head">
+                <div>
+                  <p class="dc-judul">Data Cuti</p>
+                  <p class="dc-sub" x-html="dcRingkas()"></p>
+                </div>
+                <div class="dc-nav">
+                  <button type="button" class="dc-panah" title="Minggu sebelumnya" @click="dcGeser(-1)">◀</button>
+                  <div class="dc-rentang">
+                    <span class="dc-rentang-tgl" x-text="dcLabelMinggu()"></span>
+                    <span class="dc-rentang-ket" x-text="dcMingguIni() ? 'Minggu berjalan' : dcJarakMinggu()"></span>
+                  </div>
+                  <button type="button" class="dc-panah" title="Minggu berikutnya" @click="dcGeser(1)">▶</button>
+                  <button type="button" class="dc-kini-btn" x-show="!dcMingguIni()" @click="dcGeser(0)">Hari ini</button>
+                </div>
+              </div>
+
+              <template x-if="dcError">
+                <div class="error-msg" x-text="dcError"></div>
+              </template>
+
+              <div class="dc-wrap">
+                <table class="dc-tabel">
+                  <thead>
+                    <tr>
+                      <template x-for="k in dcKolom()" :key="k.tgl">
+                        <th :class="(k.tgl === dcHariIni ? 'dc-th-kini ' : '') + (k.pekan ? 'dc-th-pekan' : '')">
+                          <span class="dc-hari" x-text="k.hari"></span>
+                          <span class="dc-tgl" x-text="k.label"></span>
+                          <span class="dc-jml"
+                                :class="k.orang.length === 0 ? 'dc-jml-kosong' : (k.orang.length >= dcAmbangRamai ? 'dc-jml-ramai' : '')"
+                                x-text="k.orang.length + ' orang'"></span>
+                        </th>
+                      </template>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <template x-for="i in dcJumlahBaris()" :key="i">
+                      <tr>
+                        <template x-for="k in dcKolom()" :key="k.tgl">
+                          <td :class="(k.tgl === dcHariIni ? 'dc-td-kini ' : '') + (k.pekan ? 'dc-td-pekan' : '')">
+                            <template x-if="k.orang[i - 1]">
+                              <span :class="dcKelasNama(k.orang[i - 1])"
+                                    :title="dcJudulNama(k.orang[i - 1])"
+                                    x-text="k.orang[i - 1].nama"></span>
+                            </template>
+                          </td>
+                        </template>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="dc-ket">
+                <span class="dc-item"><span class="dc-dot"></span>Cuti Tahunan</span>
+                <span class="dc-item"><span class="dc-dot dc-dot-khusus"></span>Cuti Khusus</span>
+                <span class="dc-item"><span class="dc-dot dc-dot-tunggu"></span>Belum disetujui</span>
+                <span x-show="dcLoading" class="dc-muat">memuat…</span>
+              </div>
+            </div>
+          </div>
+        </template>
+
         <!-- ===== TAB PERLU DISETUJUI (Foreman / Supervisor) ===== -->
         <template x-if="tab === 'approve' && canApprove">
           <div>
             <div class="panel">
-              <p class="panel-title">Pengajuan yang Perlu Disetujui</p>
+              <div class="ap-head">
+                <div>
+                  <p class="dc-judul" x-text="apSub === 'tunggu' ? 'Pengajuan yang Perlu Disetujui' : 'Riwayat Keputusan'"></p>
+                  <p class="dc-sub" x-html="apRingkas()"></p>
+                </div>
+                <!-- Dua daftar, satu tab. Riwayat sengaja TIDAK ditaruh di
+                     bawah daftar menunggu: yang perlu diputuskan harus
+                     terlihat tanpa menggulir melewati puluhan baris lama. -->
+                <div class="ap-seg">
+                  <button type="button" :class="apSub === 'tunggu' ? 'aktif' : ''" @click="apSub = 'tunggu'">
+                    Menunggu<template x-if="pendingCount > 0"><span class="ap-seg-n" x-text="pendingCount"></span></template>
+                  </button>
+                  <button type="button" :class="apSub === 'riwayat' ? 'aktif' : ''" @click="apSub = 'riwayat'; loadRiwayatApproval()">Riwayat</button>
+                </div>
+              </div>
 
               <!-- Notifikasi WA ke pengaju setelah approve/tolak. Muncul kalau
                    browser memblokir jendela WA yang dibuka otomatis. -->
@@ -787,11 +1053,10 @@
                 </div>
               </template>
 
-              <template x-if="false"><p class="empty-state">Memuat data...</p></template>
-              <template x-if="!approveLoading && pendingApprovals.length === 0">
+              <template x-if="apSub === 'tunggu' && !approveLoading && pendingApprovals.length === 0">
                 <p class="empty-state">Tidak ada pengajuan yang menunggu persetujuan kamu.</p>
               </template>
-              <template x-for="r in pendingApprovals" :key="r.id">
+              <template x-for="r in (apSub === 'tunggu' ? pendingApprovals : [])" :key="r.id">
                 <div style="border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px;background:var(--panel-2);">
                   <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px;">
                     <div>
@@ -810,6 +1075,47 @@
                     <button type="button" class="btn-secondary btn-sm" :disabled="r._loading" @click="quickApprove(r,'tolak')" style="color:var(--red)">✕ Tolak</button>
                     <button type="button" class="btn-primary btn-sm" :disabled="r._loading" @click="quickApprove(r,'approve')">✓ Setujui</button>
                   </div>
+                </div>
+              </template>
+
+              <!-- ---- RIWAYAT KEPUTUSAN ---- -->
+              <template x-if="apSub === 'riwayat'">
+                <div>
+                  <div class="ap-saring">
+                    <button type="button" :class="rwSaring === 'semua'     ? 'aktif' : ''" @click="rwSaring = 'semua'">Semua</button>
+                    <button type="button" :class="rwSaring === 'Disetujui' ? 'aktif' : ''" @click="rwSaring = 'Disetujui'">Disetujui</button>
+                    <button type="button" :class="rwSaring === 'Ditolak'   ? 'aktif' : ''" @click="rwSaring = 'Ditolak'">Ditolak</button>
+                    <input type="search" class="ap-cari" placeholder="Cari nama…" x-model="rwCari">
+                  </div>
+
+                  <template x-if="rwLoading"><p class="empty-state">Memuat riwayat…</p></template>
+                  <template x-if="rwError"><div class="error-msg" x-text="rwError"></div></template>
+                  <template x-if="!rwLoading && !rwError && rwTampil().length === 0">
+                    <p class="empty-state" x-text="rwBaris.length ? 'Tidak ada yang cocok dengan saringan ini.' : 'Belum ada pengajuan yang kamu putuskan.'"></p>
+                  </template>
+
+                  <template x-for="r in rwTampil()" :key="r.id">
+                    <div class="ap-rw" :class="r.status === 'Disetujui' ? 'ap-rw-ok' : 'ap-rw-no'">
+                      <span class="ap-rw-tanda" x-text="r.status === 'Disetujui' ? '✓' : '✕'"></span>
+                      <div class="ap-rw-isi">
+                        <div class="ap-rw-atas">
+                          <span class="ap-rw-nama" x-text="r.nama || '—'"></span>
+                          <span class="ap-rw-tgl mono" x-text="ajukanFmtTgl(r.tanggal_mulai, r.tanggal_selesai)"></span>
+                          <span class="ap-rw-kecil" x-text="ajukanHari(r) + ' hari' + (r.jenis_cuti ? ' · ' + r.jenis_cuti : '')"></span>
+                        </div>
+                        <div class="ap-rw-bawah">
+                          <span x-text="r.status + ' ' + rwKapan(r)"></span>
+                          <template x-if="r.catatan_atasan">
+                            <span class="ap-rw-catatan" x-text="'“' + r.catatan_atasan + '”'"></span>
+                          </template>
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+
+                  <p class="cuti-catatan" x-show="!rwLoading && rwBaris.length >= 100">
+                    Menampilkan 100 keputusan terakhir.
+                  </p>
                 </div>
               </template>
             </div>
@@ -889,11 +1195,34 @@ function attendancePage() {
     statusCutiRows: [],
     statusCutiLoading: false,
 
+    // ===== STATE: Data Cuti (papan mingguan) =====
+    dcSenin: "",        // "YYYY-MM-DD" -- Senin dari minggu yang ditampilkan
+    dcHariIni: localDateStr(new Date()),
+    dcBaris: [],        // hasil gabungan attendance_leave + leave_requests
+    dcLoading: false,
+    dcError: "",
+    dcBarisMuat: 8,     // jumlah baris kosong yang digambar, mengikuti tinggi kartu
+    dcAmbangRamai: 3,   // mulai dari sekian orang, lencana jumlahnya jadi merah
+
     // ===== STATE: Approve panel =====
-    canApprove: false,
+    // Dulu ini nilai biasa yang baru diisi di initApproveState() -- pemanggilan
+    // TERAKHIR di init(), sesudah tujuh await berantai. Akibatnya tombol
+    // "Perlu Disetujui" baru muncul beberapa detik setelah halaman terbuka.
+    // Sekarang dihitung langsung dari profil, jadi begitu profil ada
+    // (termasuk profil dari cache yang dipasang sebelum jaringan jalan)
+    // tombolnya langsung tampil dan mengoreksi diri kalau profil asli beda.
+    get canApprove() {
+      return ['FOREMAN', 'SUPERVISOR'].includes(((this.profile?.jabatan) || '').toUpperCase());
+    },
     pendingApprovals: [],
     pendingCount: 0,
     approveLoading: false,
+    apSub: "tunggu",    // "tunggu" | "riwayat"
+    rwBaris: [],
+    rwLoading: false,
+    rwError: "",
+    rwSaring: "semua",  // "semua" | "Disetujui" | "Ditolak"
+    rwCari: "",
     notifPengaju: null,   // { nama, noWa, pesan, statusTeks } -- fallback kalau pop-up WA diblokir
     leaveSaving: false,   // cegah tombol Simpan diklik dua kali
 
@@ -910,6 +1239,10 @@ function attendancePage() {
           this.leaveWaJenis        = s.jenis        || null;
         }
       } catch(e) {}
+      // Lencana "Perlu Disetujui" dijalankan DULUAN dan tidak di-await di
+      // sini, supaya angkanya tidak ikut mengantre di belakang semua fetch
+      // di bawah. Hasilnya ditunggu di akhir init() saja.
+      const tugasApprove = this.initApproveState().catch(e => { console.warn('initApproveState:', e); });
       // NIK & Nama otomatis dari profil yang login
       await this.prefillNikFromProfile();
       await this.fetchLeaveRows();
@@ -919,8 +1252,8 @@ function attendancePage() {
       // Tab Sisa Cuti langsung menampilkan milik yang sedang login,
       // tanpa perlu mengetik NIK sendiri.
       await this.muatSisaCutiSendiri();
-      // Cek apakah user ini Foreman/Supervisor (bisa approve)
-      await this.initApproveState();
+      // Tunggu tugas approve yang dijalankan di awal (lencana + info atasan).
+      await tugasApprove;
     },
     // ---- NIK Auto-fill ----
     // Isi NIK & Nama dari profil yang sedang login. Dipanggil sekali di init().
@@ -992,6 +1325,9 @@ function attendancePage() {
           this._rtDebounce("sisa", () => {
             if (this.tab === "sisa" && this.sisaSudahCari) this.cariSisaCuti();
           }, 700);
+          this._rtDebounce("dc", () => {
+            if (this.tab === "datacuti") this.dcMuat();
+          }, 700);
         }
       );
 
@@ -1022,9 +1358,12 @@ function attendancePage() {
         () => {
           this._rtDebounce("lr", () => {
             if (this.tab === "statuscuti") this.loadStatusCutiSaya();
+            if (this.tab === "datacuti") this.dcMuat();
             if (this.canApprove) {
-              if (this.tab === "approve") this.loadPendingApprovals();
-              else this.loadPendingCount();
+              if (this.tab === "approve") {
+                this.loadPendingApprovals();
+                if (this.apSub === "riwayat") this.loadRiwayatApproval();
+              } else this.loadPendingCount();
             }
           }, 500);
         }
@@ -1055,8 +1394,11 @@ function attendancePage() {
     cutiPilih: null,      // karyawan yang riwayatnya sedang ditampilkan
     cutiRiwayat: [],
     BLN_SINGKAT: ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"],
-    sisaTahun: new Date().getFullYear(),
-    JATAH_DEFAULT: 12,    // dipakai kalau karyawan belum diatur jatahnya
+    // Label periode fiskal yang sedang berjalan, mis. "26-27".
+    // Dulu di sini tertulis tahun kalender, dan itu bagian dari sebabnya
+    // angka di halaman ini pernah beda dengan Data Karyawan.
+    sisaTahun: (typeof cutiPeriodeAktif === "function" && cutiPeriodeAktif())
+                 ? cutiPeriodeAktif().label : "",
 
     // NIK milik akun yang sedang login (kolom profiles.nik, dipakai juga
     // untuk login pakai NIK). Kosong = akunnya belum dipasangkan ke NIK.
@@ -1078,8 +1420,8 @@ function attendancePage() {
       this.cutiPilih = null;
       this.cutiRiwayat = [];
       try {
-        const tahun = new Date().getFullYear();
-        this.sisaTahun = tahun;
+        const aktif = cutiPeriodeAktif();
+        this.sisaTahun = aktif ? aktif.label : "";
         // Cari di master karyawan: cocok kalau NIK atau namanya mengandung
         // kata yang diketik (tidak peduli huruf besar/kecil).
         const { data: kar, error: errKar } = await supabaseClient
@@ -1097,7 +1439,8 @@ function attendancePage() {
         const niks = list.map((k) => k.nik);
 
         const [jatahRes, cutiRes] = await Promise.all([
-          supabaseClient.from("cuti_jatah").select("nik,jatah").eq("tahun", tahun).in("nik", niks),
+          supabaseClient.from("cuti_jatah").select("nik,tahun,jatah")
+            .in("tahun", CUTI_PERIODE.map((pr) => pr.key)).in("nik", niks),
           supabaseClient.from("attendance_leave").select("id,nik,nama,tanggal,tanggal_selesai,jenis,jenis_cuti,jumlah_hari")
             .eq("jenis", "cuti").in("nik", niks).order("tanggal", { ascending: false }),
         ]);
@@ -1110,20 +1453,21 @@ function attendancePage() {
         }
         if (cutiRes.error) { this.sisaError = "Gagal memuat data cuti: " + cutiRes.error.message; return; }
 
-        const jatahMap = {};
-        (jatahRes.data || []).forEach((r) => { jatahMap[r.nik] = Number(r.jatah); });
         this._cutiSemua = cutiRes.data || [];
 
+        // Dihitung oleh assets/cuti-jatah.js -- aturan yang SAMA PERSIS
+        // dengan tab Jatah Cuti Tahunan di halaman Data Karyawan, supaya
+        // dua halaman tidak pernah lagi memberi angka berbeda.
+        const hitung = hitungSisaCuti(jatahRes.data, this._cutiSemua);
+
         this.sisaHasil = list.map((k) => {
+          const h = hitung[k.nik] || sisaCutiKosong();
           const punya = this._cutiSemua.filter((c) => c.nik === k.nik);
-          // Hanya Cuti Tahunan yang memotong jatah, dan hanya tahun berjalan.
-          // Cuti Khusus (dan data lama Besar/Melahirkan/Lainnya) TIDAK memotong.
-          const terpakai = punya
-            .filter((c) => c.jenis_cuti === "Cuti Tahunan" && String(c.tanggal).slice(0, 4) === String(tahun))
-            .reduce((a, c) => a + Number(c.jumlah_hari ?? 1), 0);
-          const jatah = jatahMap[k.nik] !== undefined ? jatahMap[k.nik] : this.JATAH_DEFAULT;
           const terakhir = punya.length ? punya[0].tanggal : null;
-          return { nik: k.nik, nama: k.nama, jatah, terpakai, sisa: jatah - terpakai, cutiTerakhir: this.fmtTgl(terakhir) };
+          return { nik: k.nik, nama: k.nama,
+                   jatah: h.jatah, terpakai: h.terpakai, sisa: h.sisa,
+                   adaJatah: h.adaJatah, periode: h.periode,
+                   cutiTerakhir: this.fmtTgl(terakhir) };
         });
 
         // Kalau hasilnya cuma satu orang, riwayatnya langsung dibuka --
@@ -1140,9 +1484,17 @@ function attendancePage() {
     // Hanya Cuti Tahunan yang memotong sisa; Cuti Khusus ditampilkan
     // tapi tidak mengurangi.
     kartuBaris(r) {
-      const th = String(this.sisaTahun);
+      // Disaring pakai RENTANG PERIODE (1 Apr - 31 Mar), bukan tahun
+      // kalender. Cuti 8 Januari 2027 itu masih periode 26-27, dan dulu
+      // hilang dari daftar ini karena tahunnya sudah berganti.
+      const rg = cutiRentang();
       const punya = (this._cutiSemua || [])
-        .filter((c) => c.nik === r.nik && String(c.tanggal).slice(0, 4) === th)
+        .filter((c) => {
+          if (c.nik !== r.nik) return false;
+          if (!rg) return false;
+          const t = String(c.tanggal).slice(0, 10);
+          return t >= rg.dari && t <= rg.sampai;
+        })
         .sort((a, b) => String(a.tanggal).localeCompare(String(b.tanggal)));
       let saldo = Number(r.jatah) || 0;
       return punya.map((c) => {
@@ -1571,9 +1923,8 @@ function attendancePage() {
 
     // ===== INIT STATE APPROVE =====
     async initApproveState() {
-      const jabUpper = ((this.profile?.jabatan) || '').toUpperCase();
-      // Foreman & Supervisor bisa melihat tab "Perlu Disetujui"
-      this.canApprove = ['FOREMAN','SUPERVISOR'].includes(jabUpper);
+      // canApprove sekarang getter (dihitung dari profile.jabatan), jadi di
+      // sini tinggal mengambil angka lencananya saja.
       if (this.canApprove) await this.loadPendingCount();
 
       // Cache info atasan (dipakai untuk WA notification setelah simpan cuti)
@@ -1601,6 +1952,180 @@ function attendancePage() {
       return this.hitungHariKerja(nik, r.tanggal_mulai, r.tanggal_selesai);
     },
 
+    // ===== DATA CUTI (papan mingguan) =====
+    // Kolom = tanggal Senin s/d Jumat. Sabtu & Minggu tidak dibuatkan kolom:
+    // form cuti menolak akhir pekan, jadi kolomnya pasti selalu kosong dan
+    // cuma memakan lebar layar.
+    DC_HARI: ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"],
+    DC_BULAN: ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"],
+    dcKolomData: [],
+
+    // Senin dari minggu yang memuat tanggal d. Sejak papan memuat Sabtu &
+    // Minggu, akhir pekan ikut minggu yang sedang berjalan -- tidak lagi
+    // dilompati ke Senin depan, supaya kolom "hari ini" selalu kelihatan.
+    dcSeninDari(d) {
+      const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      const h = x.getDay();                            // 0 Minggu ... 6 Sabtu
+      x.setDate(x.getDate() - (h === 0 ? 6 : h - 1));
+      return localDateStr(x);
+    },
+    // Hitung tanggal lewat komponen Y/M/D lokal, bukan selisih milidetik --
+    // supaya tidak pernah meleset satu hari.
+    dcTambahHari(tgl, n) {
+      const [y, m, d] = tgl.split("-").map(Number);
+      return localDateStr(new Date(y, m - 1, d + n));
+    },
+    dcHari() {
+      const out = [];
+      for (let i = 0; i < 7; i++) out.push(this.dcTambahHari(this.dcSenin, i));
+      return out;
+    },
+    dcFmt(tgl) {
+      const [y, m, d] = tgl.split("-");
+      return d + "-" + this.DC_BULAN[Number(m) - 1] + "-" + y.slice(2);
+    },
+    dcLabelMinggu() {
+      if (!this.dcSenin) return "";
+      const h = this.dcHari();
+      return this.dcFmt(h[0]) + " – " + this.dcFmt(h[6]);
+    },
+    dcMingguIni() { return this.dcSenin === this.dcSeninDari(new Date()); },
+    // Keterangan kecil di bawah tanggal: berapa minggu dari minggu berjalan.
+    dcJarakMinggu() {
+      if (!this.dcSenin) return "";
+      const k = this.dcSeninDari(new Date());
+      const [y1,m1,d1] = k.split("-").map(Number);
+      const [y2,m2,d2] = this.dcSenin.split("-").map(Number);
+      const n = Math.round((new Date(y2, m2 - 1, d2) - new Date(y1, m1 - 1, d1)) / 604800000);
+      if (n === 1)  return "Minggu depan";
+      if (n === -1) return "Minggu lalu";
+      return n > 0 ? n + " minggu ke depan" : Math.abs(n) + " minggu lalu";
+    },
+    // Ringkasan satu baris di bawah judul: jumlah orang & hari terpadat.
+    // Inilah yang sebenarnya dicari atasan sebelum menyetujui.
+    dcRingkas() {
+      const kol = this.dcKolomData;
+      if (!kol.length) return "&nbsp;";
+      const orang = new Set();
+      let tunggu = 0, puncak = kol[0];
+      kol.forEach((k) => {
+        k.orang.forEach((o) => { orang.add(o.nik || o.nama); if (o.menunggu) tunggu++; });
+        if (k.orang.length > puncak.orang.length) puncak = k;
+      });
+      if (!orang.size) return "Tidak ada yang cuti minggu ini.";
+      let t = "<b>" + orang.size + " orang</b> cuti minggu ini";
+      if (puncak.orang.length > 1) t += " · terpadat <b>" + puncak.hari + "</b> (" + puncak.orang.length + " orang)";
+      if (tunggu) t += " · <b>" + tunggu + "</b> belum disetujui";
+      return t;
+    },
+    // Tinggi kartu mengikuti sisa layar; yang bergulir isi tabelnya.
+    dcPasTinggi() {
+      requestAnimationFrame(() => {
+        const el = document.getElementById("dc-panel");
+        if (!el) return;
+        const atas = el.getBoundingClientRect().top;
+        el.style.height = Math.max(340, window.innerHeight - atas - 16) + "px";
+        // Barisnya dibuat sebanyak yang muat, supaya kartu yang tinggi
+        // tidak menyisakan ruang kosong menganga di bawah tabel.
+        requestAnimationFrame(() => {
+          const wrap = el.querySelector(".dc-wrap");
+          const head = el.querySelector(".dc-tabel thead");
+          if (!wrap || !head) return;
+          const sisa = wrap.clientHeight - head.offsetHeight;
+          this.dcBarisMuat = Math.max(8, Math.floor(sisa / 30));
+        });
+      });
+    },
+
+    async dcBuka() {
+      if (!this.dcSenin) this.dcSenin = this.dcSeninDari(new Date());
+      this.dcHariIni = localDateStr(new Date());   // kalau tab dibuka lewat tengah malam
+      await this.dcMuat();
+    },
+    async dcGeser(arah) {
+      this.dcSenin = arah === 0
+        ? this.dcSeninDari(new Date())
+        : this.dcTambahHari(this.dcSenin, arah * 7);
+      await this.dcMuat();
+    },
+
+    async dcMuat() {
+      const h = this.dcHari();
+      const awal = h[0], akhir = h[6];
+      this.dcLoading = true;
+      this.dcError = "";
+      // Dua sumber sekaligus:
+      //  - attendance_leave: cuti yang SUDAH tercatat (Tahunan + Khusus)
+      //  - leave_requests  : pengajuan yang MASIH menunggu persetujuan
+      // Yang menunggu ikut ditampilkan supaya atasan tidak menyetujui dua
+      // orang di tanggal yang sama tanpa sadar -- keduanya belum tercatat,
+      // jadi tanpa ini hari itu kelihatan lowong padahal tidak.
+      const [ter, tunggu] = await Promise.all([
+        supabaseClient.from("attendance_leave")
+          .select("id,nik,nama,tanggal,tanggal_selesai,jenis_cuti")
+          .eq("jenis", "cuti")
+          .lte("tanggal", akhir)
+          .or("tanggal_selesai.gte." + awal + ",and(tanggal_selesai.is.null,tanggal.gte." + awal + ")")
+          .limit(500),
+        supabaseClient.from("leave_requests")
+          .select("id,nik,nama,tanggal_mulai,tanggal_selesai,jenis_cuti")
+          .eq("status", "Menunggu").eq("jenis", "Cuti")
+          .lte("tanggal_mulai", akhir).gte("tanggal_selesai", awal)
+          .limit(200),
+      ]);
+      this.dcLoading = false;
+      if (ter.error) {
+        this.dcBaris = []; this.dcKolomData = [];
+        this.dcError = "Gagal memuat data cuti: " + ter.error.message;
+        this.dcSusun();
+        return;
+      }
+      const baris = (ter.data || []).map((r) => ({
+        id: "a" + r.id, nik: r.nik, nama: r.nama || "(tanpa nama)",
+        mulai: r.tanggal, selesai: r.tanggal_selesai || r.tanggal,
+        khusus: r.jenis_cuti === "Cuti Khusus", menunggu: false,
+      }));
+      // Kalau pengambilan pengajuan gagal, papan tetap tampil -- yang hilang
+      // cuma tanda "belum disetujui", bukan seluruh isinya.
+      if (!tunggu.error) {
+        (tunggu.data || []).forEach((r) => baris.push({
+          id: "r" + r.id, nik: r.nik, nama: r.nama || "(tanpa nama)",
+          mulai: r.tanggal_mulai, selesai: r.tanggal_selesai || r.tanggal_mulai,
+          khusus: r.jenis_cuti === "Cuti Khusus", menunggu: true,
+        }));
+      }
+      this.dcBaris = baris;
+      this.dcSusun();
+      this.dcPasTinggi();
+    },
+
+    // Satu baris cuti bisa menutupi beberapa hari, jadi disebar ke tiap
+    // kolom tanggal yang masuk rentangnya.
+    dcSusun() {
+      if (!this.dcSenin) return;
+      this.dcKolomData = this.dcHari().map((tgl, i) => ({
+        tgl, hari: this.DC_HARI[i], label: this.dcFmt(tgl), pekan: i >= 5,
+        orang: this.dcBaris
+          .filter((r) => tgl >= r.mulai && tgl <= r.selesai)
+          .sort((a, b) => (a.menunggu - b.menunggu) || a.nama.localeCompare(b.nama)),
+      }));
+    },
+    dcKolom() { return this.dcKolomData; },
+    // Selalu sisakan satu baris kosong di bawah nama terakhir, minimal 8
+    // baris, supaya bentuknya tetap seperti papan bergaris.
+    dcJumlahBaris() {
+      const n = this.dcKolomData.reduce((m, k) => Math.max(m, k.orang.length), 0);
+      return Math.max(n + 1, this.dcBarisMuat);
+    },
+    dcKelasNama(o) {
+      return "dc-n" + (o.khusus ? " dc-khusus" : "") + (o.menunggu ? " dc-tunggu" : "");
+    },
+    dcJudulNama(o) {
+      return o.nama + " · NIK " + (o.nik || "-")
+        + " · " + (o.khusus ? "Cuti Khusus" : "Cuti Tahunan")
+        + (o.menunggu ? " · belum disetujui" : " · sudah tercatat");
+    },
+
     // ===== APPROVE PANEL =====
     async loadPendingCount() {
       const { count } = await supabaseClient.from('leave_requests')
@@ -1610,14 +2135,84 @@ function attendancePage() {
     },
     async loadPendingApprovals() {
       this.approveLoading = true;
-      const { data } = await supabaseClient.from('leave_requests')
-        .select('*, pengaju:user_id(full_name, no_wa)')
+      // Kueri ini dulu menyambung ke profiles lewat `pengaju:user_id(...)`
+      // dan errornya TIDAK diperiksa. Kalau sambungannya gagal, daftarnya
+      // kosong tanpa pesan apa pun -- padahal lencana di tombol tetap
+      // menunjukkan ada pengajuan, karena lencana memakai kueri lain yang
+      // tidak menyambung ke mana-mana. Sekarang sambungannya dibuang
+      // (nama pengaju sudah tersimpan di kolom `nama`) dan errornya
+      // ditampilkan, bukan ditelan.
+      const { data, error } = await supabaseClient.from('leave_requests')
+        .select('*')
         .eq('atasan_id', this.session.user.id).eq('status', 'Menunggu')
         .order('created_at', { ascending: false });
+      if (error) {
+        this.pendingApprovals = [];
+        this.approveLoading = false;
+        this.flash('Gagal memuat daftar pengajuan: ' + error.message, true);
+        return;
+      }
       this.pendingApprovals = (data || []).map(r => ({ ...r, _loading: false }));
       this.pendingCount = this.pendingApprovals.length;
       this.approveLoading = false;
+
+      // Nomor WA pengaju diambil TERPISAH, bukan lewat sambungan di kueri
+      // utama. Kalau pengambilan ini gagal, daftarnya tetap tampil dan
+      // atasan tetap bisa menyetujui -- cuma pesan WA otomatisnya yang
+      // tidak terisi. Itu jauh lebih baik daripada seluruh daftar hilang.
+      const ids = [...new Set(this.pendingApprovals.map(r => r.user_id).filter(Boolean))];
+      if (!ids.length) return;
+      const { data: prof, error: errProf } = await supabaseClient
+        .from('profiles').select('id, full_name, no_wa').in('id', ids);
+      if (errProf || !prof) return;
+      const peta = {};
+      prof.forEach(x => { peta[x.id] = x; });
+      this.pendingApprovals.forEach(r => { r.pengaju = peta[r.user_id] || null; });
     },
+    // ---- Riwayat keputusan ----
+    // Hanya pengajuan yang DITUJUKAN ke user ini (atasan_id) dan sudah
+    // diputuskan. Yang masih Menunggu tetap di daftar sebelah.
+    async loadRiwayatApproval() {
+      this.rwLoading = true;
+      this.rwError = "";
+      const { data, error } = await supabaseClient.from("leave_requests")
+        .select("id,nik,nama,jenis,jenis_cuti,tanggal_mulai,tanggal_selesai,jumlah_hari,status,catatan_atasan,approved_at,created_at")
+        .eq("atasan_id", this.session.user.id)
+        .in("status", ["Disetujui", "Ditolak"])
+        .order("approved_at", { ascending: false, nullsFirst: false })
+        .limit(100);
+      this.rwLoading = false;
+      if (error) { this.rwBaris = []; this.rwError = "Gagal memuat riwayat: " + error.message; return; }
+      this.rwBaris = data || [];
+    },
+    rwTampil() {
+      const cari = this.rwCari.trim().toLowerCase();
+      return this.rwBaris.filter((r) =>
+        (this.rwSaring === "semua" || r.status === this.rwSaring) &&
+        (!cari || (r.nama || "").toLowerCase().includes(cari) || String(r.nik || "").includes(cari)));
+    },
+    // "hari ini", "kemarin", atau tanggalnya. Pengajuan lama bisa saja
+    // tidak punya approved_at -- jangan tampilkan "Invalid Date".
+    rwKapan(r) {
+      const t = (r.approved_at || "").slice(0, 10);
+      if (!t) return "";
+      const kini = localDateStr(new Date());
+      if (t === kini) return "hari ini";
+      const [y, m, d] = kini.split("-").map(Number);
+      if (t === localDateStr(new Date(y, m - 1, d - 1))) return "kemarin";
+      return this.fmtTgl(t);
+    },
+    apRingkas() {
+      if (this.apSub === "tunggu") {
+        return this.pendingCount
+          ? "<b>" + this.pendingCount + "</b> pengajuan menunggu keputusanmu"
+          : "Semua pengajuan sudah kamu putuskan";
+      }
+      if (this.rwLoading || !this.rwBaris.length) return "Keputusan yang pernah kamu ambil";
+      const ok = this.rwBaris.filter((r) => r.status === "Disetujui").length;
+      return "<b>" + ok + "</b> disetujui · <b>" + (this.rwBaris.length - ok) + "</b> ditolak";
+    },
+
     bukaApprovalLink(r) {
       window.open(window.location.origin + '/approval-cuti.html?token=' + r.token, '_blank');
     },
