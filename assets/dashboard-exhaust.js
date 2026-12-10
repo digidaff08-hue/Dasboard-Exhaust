@@ -5821,12 +5821,21 @@ function dashboardExhaust() {
         destroy("dxaTrendKehadiran");
         const canvas = document.getElementById("dxaTrendKehadiran");
         if (!canvas) return;
-        // Sumbu kiri (jumlah orang) sekarang di-fix di angka 15 (bukan 60
-        // lagi) -- karena garis Hadir sudah tidak ikut skala ini, sumbu ini
-        // cuma perlu menampung batang Izin/Sakit/Cuti/Mangkir yang jumlahnya
-        // biasanya kecil (0-15 orang). Efeknya batang-batang itu jadi jauh
-        // lebih kelihatan proporsinya.
-        const maxTotal = 15;
+        // Sumbu kiri = jumlah orang (Izin + Sakit + Cuti + Mangkir yang
+        // ditumpuk). Dulu dipatok 15, dan begitu ada hari dengan 21 orang
+        // tidak masuk -- misal cuti bersama akhir tahun -- batangnya
+        // menembus keluar grafik dan angkanya tidak terbaca.
+        // Sekarang mengikuti hari tertinggi, dibulatkan ke kelipatan 5 ke
+        // atas, dengan dasar tetap 15 supaya bulan yang sepi tidak jadi
+        // grafik raksasa karena satu-dua orang. Dikali 1,25 supaya batang
+        // tertinggi berhenti sekitar 3/4 tinggi grafik -- di atasnya masih
+        // ada baris badge Hadir dan label %Kehadiran yang tidak boleh
+        // tertimpa.
+        const tumpukHarian = AT_DAYS.map((_, i) =>
+          (a.dailyTrend.izin[i] || 0) + (a.dailyTrend.sakit[i] || 0) +
+          (a.dailyTrend.cuti[i] || 0) + (a.dailyTrend.mangkir[i] || 0));
+        const puncakHarian = tumpukHarian.length ? Math.max(...tumpukHarian) : 0;
+        const maxTotal = Math.max(15, Math.ceil((puncakHarian * 1.25 + 1) / 5) * 5);
         const hadirColor = "#2563EB";
         // Angka Hadir TIDAK lagi digambar sebagai garis (biar tidak ikut
         // skala 0-15 dan "kabur" ke luar chart kalau nilainya besar,
