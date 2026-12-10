@@ -226,6 +226,21 @@
      dengan sel yang isinya murni hasil rumus. */
   .pv-table td.fc-manual { background: color-mix(in srgb, var(--warning, #F59E0B) 16%, var(--panel)); }
   .pv-table td.fc-manual .pv-cell-input { font-weight: 700; }
+  /* Kolom keterangan tab Forecast (MODEL s/d Stock STO) -- ikut bergulir,
+     cuma FIID dan PART NO yang menempel di kiri. */
+  .fc-table .fc-info { min-width: 62px; padding: 4px 6px; white-space: nowrap; font-size: 0.6875rem; }
+  .fc-table thead .fc-info { line-height: 1.15; font-size: 0.625rem; }
+  .fc-table .fc-angka { text-align: right; }
+  .fc-table .fc-info-akhir { border-right: 2px solid var(--border); }
+  .fc-table td.fc-sel { text-align: right; padding: 4px 4px; }
+  .fc-table td.fc-libur { background: color-mix(in srgb, var(--border) 35%, transparent); }
+  /* Kartu Forecast memanjang sampai dasar layar; yang bergulir isinya,
+     bukan halamannya. Tingginya dipasang lewat JS (fcPasTinggi) karena
+     jarak dari atas layar berbeda-beda tergantung header dan sidebar. */
+  .fc-penuh { display: flex; flex-direction: column; min-height: 0; }
+  .fc-penuh > .table-wrap { flex: 1 1 0; min-height: 160px; }
+  /* .md-page mengunci semua tabel di 340px -- untuk tab ini dibuka. */
+  .md-page .fc-penuh > .table-wrap { max-height: none; }
   .pv-table thead .pv-sticky-1, .pv-table thead .pv-sticky-2, .pv-table thead .pv-sticky-3 { z-index: 4; background: var(--panel-2); }
   .pv-table thead .pv-sticky-3 { padding: 6px 8px; }
   /* Pembatas tegas antara kolom tetap dan kolom tanggal */
@@ -453,13 +468,25 @@
           </div>
         </template>
 
-        <!-- ===== TAB: FORECAST HARIAN =====
-             Sama persis dengan Delivery Plan, tambah kolom Total Forecast
-             (per part, per bulan) dan isian Hari Kerja (per bulan). -->
+        <!-- ===== TAB: FORECAST =====
+             Cerminan tab "Forecast" di spreadsheet Delivery Plan: kolomnya
+             sama persis, urutannya sama, isinya datang dari sana.
+
+             Barisnya dikunci ke FIID, BUKAN part number. Satu part bisa
+             punya dua baris -- lokal dan ekspor -- dengan part number sama
+             tapi FIID berbeda (mis. 25051-0Y050 ada sebagai D159 / TP-362
+             dan 2816 / Exp). Kalau dikunci per part number, yang satu akan
+             menimpa yang lain. Angkanya juga TIDAK dijumlahkan antar baris;
+             tiap FIID berdiri sendiri.
+
+             Angka harian dulu DIHITUNG di sini (Total Forecast dibagi Hari
+             Kerja, sisanya dibagikan ke hari kerja paling awal). Sekarang
+             diambil apa adanya dari sheet, jadi kolom tanggalnya tidak bisa
+             diketik -- kalau diketik pun akan tertimpa kiriman berikutnya. -->
         <template x-if="activeTab === 'forecast'">
-          <div>
-            <div class="panel">
-              <p class="panel-title">Input Forecast Harian</p>
+          <div x-init="fcPasTinggi()" @resize.window="fcPasTinggi()">
+            <div class="panel fc-penuh" id="fc-panel">
+              <p class="panel-title">Forecast</p>
 
               <div class="form-grid">
                 <div class="field"><label>Bulan</label>
@@ -469,38 +496,49 @@
                     </template>
                   </select>
                 </div>
-                <!-- Hari kerja diisi manual, satu angka untuk sebulan.
-                     Disimpan per bulan di tabel hari_kerja_bulanan. -->
-                <div class="field"><label>Hari Kerja</label>
-                  <input type="text" inputmode="numeric" placeholder="mis. 21"
-                         :disabled="!isLeaderOrAdmin()"
-                         :value="fcHariKerja"
-                         @input="fcHariKerja = $event.target.value.replace(/[^0-9]/g, ''); $event.target.value = fcHariKerja">
-                  <!-- Peringatan kalau isiannya beda dengan jumlah hari
-                       kerja di kalender -- itu satu-satunya sebab jumlah
-                       sebulan bisa tidak sama dengan Total Forecast. -->
-                  <small class="hint" x-show="fcHariKerjaBeda" style="color:var(--danger, #DC2626); font-weight:600;"
-                         x-text="'Kalender bulan ini ada ' + fcHariKerjaKalender + ' hari kerja (Sabtu/Minggu & tanggal merah tidak dihitung).'"></small>
-                </div>
                 <div class="field"><label>Tahun</label>
                   <select x-model.number="fcYear" @change="fetchForecast()">
-                    <template x-for="y in tahunOptions" :key="'fc-thn-'+y"><option :value="y" :selected="y === fcYear" x-text="y"></option></template>
+                    <template x-for="y in tahunOptions" :key="'fc-thn-'+y">
+                      <option :value="y" :selected="y === fcYear" x-text="y"></option>
+                    </template>
                   </select>
+                </div>
+                <!-- Hari Kerja sudah tidak dipakai membagi angka harian --
+                     angka hariannya datang jadi dari sheet. Tetap disimpan
+                     karena dipakai perhitungan lain. -->
+                <div class="field"><label>Hari Kerja</label>
+                  <input type="text" inputmode="numeric" pattern="[0-9]*" x-model="fcHariKerja"
+                         :disabled="!isLeaderOrAdmin() || fcSaving" placeholder="mis. 22">
+                  <span class="hint" x-show="fcHariKerjaBeda">
+                    Kalender bulan ini <b x-text="fcHariKerjaKalender"></b> hari kerja.
+                  </span>
                 </div>
               </div>
 
-              <template x-if="false">
-                <p class="empty-state">Memuat forecast...</p>
+              <p class="empty-state" x-show="fcLoading">Memuat forecast...</p>
+
+              <template x-if="!fcLoading && fcRows.length === 0">
+                <p class="empty-state">
+                  Belum ada forecast untuk bulan ini. Datanya datang otomatis dari tab
+                  <b>Forecast</b> di spreadsheet Delivery Plan &mdash; isi sheetnya, lalu
+                  angkanya muncul di sini sekitar semenit kemudian.
+                </p>
               </template>
 
-              <template x-if="!fcLoading">
-                <div class="pv-wrap" @mouseup.window="fcSelEnd()" @keydown.window="fcSelKey($event)">
-                  <table class="pv-table">
+              <template x-if="!fcLoading && fcRows.length > 0">
+                <div class="table-wrap">
+                  <table class="pv-table fc-table">
                     <thead>
                       <tr>
-                        <th class="pv-sticky-1">UNIQ</th>
-                        <th class="pv-sticky-2">P/N</th>
-                        <th class="pv-sticky-3">Total<br>Forecast</th>
+                        <th class="pv-sticky-1">FIID</th>
+                        <th class="pv-sticky-2">PART NO</th>
+                        <th class="fc-info">MODEL</th>
+                        <th class="fc-info">SEBANGO</th>
+                        <th class="fc-info">Packaging</th>
+                        <th class="fc-info">SPQ</th>
+                        <th class="fc-info">Forecast</th>
+                        <th class="fc-info">ORDER/<br>DAY</th>
+                        <th class="fc-info fc-info-akhir">Stock<br>STO</th>
                         <template x-for="d in fcDays" :key="'fc-h-'+d">
                           <th class="pv-day" :class="fcIsSunday(d) ? 'pv-sunday' : ''" x-text="d"></th>
                         </template>
@@ -508,41 +546,35 @@
                       </tr>
                     </thead>
                     <tbody>
-                      <template x-for="(r, i) in DP_ROWS" :key="'fc-r-'+r.uniq">
-                        <tr :class="r.sep ? 'pv-row-sep' : ''">
-                          <td class="pv-sticky-1 mono" x-text="r.uniq"></td>
-                          <td class="pv-sticky-2 mono" x-text="r.pn"></td>
-                          <td class="pv-sticky-3">
-                            <input type="text" inputmode="numeric" class="pv-cell-input"
-                                   :disabled="!isLeaderOrAdmin()"
-                                   :value="fcTotal[r.uniq]"
-                                   @input="fcTotal[r.uniq] = $event.target.value.replace(/[^0-9]/g, ''); $event.target.value = fcTotal[r.uniq]">
-                          </td>
-                          <!-- Kolom tanggal: isinya HASIL HITUNG (Total
-                               Forecast / Hari Kerja) di hari kerja, dan
-                               kosong di hari libur. Tetap bisa diketik /
-                               ditempel manual; yang diketik menimpa rumus
-                               dan ditandai warna. Dikosongkan = kembali
-                               ikut rumus lagi. -->
-                          <template x-for="d in fcDays" :key="'fc-c-'+r.uniq+'-'+d">
-                            <td :class="(fcSelHas(i, d) ? 'pv-sel ' : '') + (fcAdaManual(r.uniq, d) ? 'fc-manual' : '')"
-                                @mousedown="fcSelStart(i, d, $event)"
-                                @mouseenter="fcSelEnter(i, d)">
-                              <input type="text" inputmode="numeric" class="pv-cell-input"
-                                     :disabled="!isLeaderOrAdmin()"
-                                     :value="fcNilaiTeks(r.uniq, d)"
-                                     @input="fcSetManual(r.uniq, d, $event.target.value); $event.target.value = fcNilaiTeks(r.uniq, d)"
-                                     @paste="fcPaste($event, i, d)">
-                            </td>
+                      <template x-for="r in fcRows" :key="'fc-r-'+r.fiid">
+                        <tr>
+                          <td class="pv-sticky-1 mono" x-text="r.fiid"></td>
+                          <td class="pv-sticky-2 mono" x-text="r.part_number || '-'"></td>
+                          <td class="fc-info" x-text="r.model || ''"></td>
+                          <td class="fc-info mono" x-text="r.sebango || ''"></td>
+                          <td class="fc-info" x-text="r.packaging || ''"></td>
+                          <td class="fc-info mono fc-angka" x-text="fcAngka(r.spq)"></td>
+                          <td class="fc-info mono fc-angka" x-text="fcAngka(r.total_forecast)"></td>
+                          <td class="fc-info mono fc-angka" x-text="fcAngka(r.order_per_day)"></td>
+                          <td class="fc-info mono fc-angka fc-info-akhir" x-text="fcAngka(r.stock_sto)"></td>
+                          <template x-for="d in fcDays" :key="'fc-c-'+r.fiid+'-'+d">
+                            <td class="mono fc-sel" :class="fcHariKerjaTgl(d) ? '' : 'fc-libur'"
+                                x-text="fcNilaiTeks(r.fiid, d)"></td>
                           </template>
-                          <td class="pv-total mono" x-text="fcRowTotal(r.uniq)"></td>
+                          <td class="pv-total mono" x-text="fcRowTotal(r.fiid)"></td>
                         </tr>
                       </template>
 
                       <tr class="pv-calc-row pv-row-sep">
                         <td class="pv-sticky-1">Total</td>
-                        <td class="pv-sticky-2">semua part</td>
-                        <td class="pv-sticky-3 mono" style="padding:5px 8px; text-align:right;" x-text="fcTotalForecastSemua()"></td>
+                        <td class="pv-sticky-2">semua baris</td>
+                        <td class="fc-info"></td>
+                        <td class="fc-info"></td>
+                        <td class="fc-info"></td>
+                        <td class="fc-info"></td>
+                        <td class="fc-info mono fc-angka" x-text="fcTotalForecastSemua()"></td>
+                        <td class="fc-info mono fc-angka" x-text="fcTotalOrderDay()"></td>
+                        <td class="fc-info fc-info-akhir"></td>
                         <template x-for="d in fcDays" :key="'fc-td-'+d">
                           <td class="mono" x-text="fcColTotal(d)"></td>
                         </template>
@@ -553,16 +585,15 @@
                 </div>
               </template>
 
-              <div class="form-actions" x-show="isLeaderOrAdmin()">
-                <button type="button" class="btn-primary" @click="saveForecast()" :disabled="fcSaving"
-                        x-text="fcSaving ? 'Menyimpan...' : 'Simpan Forecast'"></button>
-                <button type="button" class="btn-secondary" @click="fcSelDelete()" :disabled="fcSaving || fcSelCount() < 1"
-                        x-text="fcSelCount() > 1 ? ('Kembalikan ' + fcSelCount() + ' sel ke rumus') : 'Kembalikan sel ke rumus'"></button>
-                <button type="button" class="btn-danger" @click="fcClearMonth()" :disabled="fcSaving">Kosongkan Bulan Ini</button>
+              <div class="form-actions">
+                <button type="button" class="btn-primary" x-show="isLeaderOrAdmin()" :disabled="fcSaving"
+                        @click="simpanHariKerja()" x-text="fcSaving ? 'Menyimpan...' : 'Simpan Hari Kerja'"></button>
                 <button type="button" class="btn-secondary" @click="fetchForecast()" :disabled="fcSaving">Muat Ulang</button>
               </div>
-              <p class="hint" x-show="!isLeaderOrAdmin()" style="margin-top:12px;">
-                Hanya admin / leader yang bisa mengisi. Kamu tetap bisa melihat datanya.
+              <p class="hint" style="margin-top:12px;">
+                Angka forecast datang dari tab <b>Forecast</b> di spreadsheet Delivery Plan dan
+                tidak bisa diketik di sini &mdash; kiriman berikutnya akan menimpanya. Betulkan di
+                sheetnya, angkanya ikut berubah sekitar semenit kemudian.
               </p>
             </div>
           </div>
@@ -614,7 +645,12 @@ function localDateStr(d) {
 // ---- Baris tab Delivery Plan ----
 // Dikunci ke daftar ini (bukan diambil dari master part) karena delivery
 // plan datang dari PC pakai kode UNIQ, dan sebagian part-nya memang tidak
-// ada di master part welding (mis. 14110-73R11, 57605-VT020).
+// ada di master part welding (mis. 57605-VT020).
+//
+// Part number di sini WAJIB sama dengan yang dipakai produksi, karena
+// itulah yang menyambungkan plan dengan hasil produksi di Plan Harian.
+// A014/A015/A008 pernah tertulis R11/R21/52P01 di sini padahal yang
+// diproduksi R10/R20/52P00 -- sambungannya putus dan angkanya nol terus.
 // `sep: true` = baris pembatas grup, meniru pengelompokan di sheet.
 const DP_ROWS = [
   { uniq: "D159",  pn: "25051-0Y050" },
@@ -622,8 +658,8 @@ const DP_ROWS = [
   { uniq: "D410",  pn: "25051-BZ140-T" },
   { uniq: "D411",  pn: "25051-BZ150-T" },
   { uniq: "D513",  pn: "25051-BZ260" },
-  { uniq: "A014",  pn: "14110-73R11" },
-  { uniq: "A015",  pn: "14110-73R21" },
+  { uniq: "A014",  pn: "14110-73R10" },
+  { uniq: "A015",  pn: "14110-73R20" },
   { uniq: "E2229", pn: "25051-BZ110" },
   { uniq: "E2424", pn: "25051-BZ180" },
   { uniq: "163S",  pn: "14110-74U00" },
@@ -634,7 +670,7 @@ const DP_ROWS = [
   { uniq: "A011",  pn: "62300-73R21" },
   { uniq: "E2184", pn: "25051-BZ060", sep: true },
   { uniq: "E2646", pn: "25051-BZ140" },
-  { uniq: "A008",  pn: "14110-52P01" },
+  { uniq: "A008",  pn: "14110-52P00" },
   { uniq: "E1852", pn: "25051-BZ010" },
 ];
 function dpBlankGrid() {
@@ -671,15 +707,17 @@ function perencanaanPage() {
     dpLoading: false,
     dpSaving: false,
     dpLoadedKey: "",
-    // ---- Forecast Harian (fc) ----
-    // Barisnya memakai daftar yang sama dengan Delivery Plan (DP_ROWS).
+    // ---- Forecast (fc) ----
     fcMonth: new Date().getMonth() + 1,
     fcYear: new Date().getFullYear(),
-    fcTotal: {},          // fcTotal[uniq] = "angka" (Total Forecast sebulan)
+    // Baris tab Forecast datang dari spreadsheet, bukan dari daftar tetap
+    // seperti Delivery Plan -- sheetnya memuat jauh lebih banyak part dan
+    // isinya bisa berubah tiap bulan. Tiap baris: { fiid, part_number,
+    // model, sebango, packaging, spq, total_forecast, order_per_day,
+    // stock_sto, urutan }.
+    fcRows: [],
+    fcGrid: {},           // fcGrid[fiid][tanggal] = angka dari sheet
     fcHariKerja: "",      // satu angka untuk sebulan
-    // fcGrid di tab ini isinya KETIKAN MANUAL saja (timpaan atas rumus).
-    // Sel yang tidak diketik dibiarkan "" supaya ikut rumus.
-    fcGrid: {},
     fcLibur: new Set(),      // tanggal merah bulan ini (hari_libur)
     fcGantiHari: new Set(),  // akhir pekan yang dijadikan hari kerja
     fcLoading: false,
@@ -969,9 +1007,24 @@ function perencanaanPage() {
     },
 
     // =====================================================
-    // Forecast Harian (fc) -- tabel forecast_harian,
-    // forecast_bulanan (Total Forecast) & hari_kerja_bulanan.
-    // Bentuk & cara pakainya sama dengan Delivery Plan di atas.
+    // Forecast -- cerminan tab "Forecast" di spreadsheet Delivery Plan.
+    //
+    // KUNCINYA FIID, BUKAN PART NUMBER. Satu part bisa punya dua baris --
+    // lokal dan ekspor -- dengan part number sama tapi FIID berbeda
+    // (25051-0Y050 muncul sebagai D159/TP-362 dan 2816/Exp). Kalau dikunci
+    // per part number, baris kedua menimpa yang pertama dan satu hilang.
+    // Angkanya juga tidak pernah dijumlahkan antar baris.
+    //
+    // ANGKA HARIAN TIDAK LAGI DIHITUNG DI SINI. Dulu Total Forecast dibagi
+    // Hari Kerja, sisa pembagiannya dibagikan ke hari kerja paling awal
+    // supaya jumlah sebulan pas. Sekarang angka hariannya datang jadi dari
+    // sheet, jadi rumus itu dipensiunkan beserta timpaan manualnya.
+    //
+    // Tabelnya BARU: forecast_part_bulanan (identitas + Forecast +
+    // ORDER/DAY + Stock STO, per FIID per bulan) dan forecast_part_harian
+    // (angka per FIID per tanggal). Tabel lama forecast_bulanan dan
+    // forecast_harian sengaja TIDAK disentuh -- isinya dibiarkan utuh
+    // sebagai arsip, sesuai aturan "data yang sudah terinput biarkan saja".
     // =====================================================
     get fcDays() {
       const n = new Date(this.fcYear, this.fcMonth, 0).getDate();
@@ -980,51 +1033,13 @@ function perencanaanPage() {
     fcIsSunday(d) {
       return new Date(this.fcYear, this.fcMonth - 1, d).getDay() === 0;
     },
-    // Tanggal 1 bulan yang sedang dibuka -- dipakai sebagai kunci "periode"
-    // untuk Total Forecast & Hari Kerja.
+    // Tanggal 1 bulan yang sedang dibuka -- kunci "periode".
     get fcPeriode() {
       return localDateStr(new Date(this.fcYear, this.fcMonth - 1, 1));
     },
-    fcBlankTotal() {
-      const t = {};
-      for (const r of DP_ROWS) t[r.uniq] = "";
-      return t;
-    },
-    // Daftar tanggal yang dihitung hari kerja di bulan ini (urut).
-    get fcTanggalKerja() {
-      return this.fcDays.filter((d) => this.fcHariKerjaTgl(d));
-    },
-    // Angka rumus per hari.
-    //
-    // Pembagian biasa menyisakan pecahan: 5.000 / 22 = 227,27 -> dibulatkan
-    // 227, dikali 22 cuma 4.994, kurang 6 dari Total Forecast. Supaya
-    // jumlah sebulan PERSIS sama dengan Total Forecast, sisanya dibagikan
-    // satu-satu ke hari kerja paling awal: 6 hari pertama dapat 228,
-    // sisanya 227 -> jumlahnya pas 5.000.
-    //
-    // urutanKerja = hari ke berapa (mulai 0) tanggal itu di antara hari
-    // kerja bulan ini.
-    fcHarian(uniq, urutanKerja) {
-      const total = this.dpNum(this.fcTotal[uniq]);
-      const hk = this.dpNum(this.fcHariKerja);
-      if (total === null || hk === null || hk === 0) return null;
-      const dasar = Math.floor(total / hk);
-      const sisa = total - dasar * hk;   // 0 .. hk-1
-      if (urutanKerja === undefined || urutanKerja === null) return dasar;
-      return dasar + (urutanKerja < sisa ? 1 : 0);
-    },
-    // Jumlah hari kerja menurut kalender (Sabtu/Minggu & tanggal merah
-    // dibuang). Dipakai buat mengingatkan kalau beda dengan isian Hari
-    // Kerja -- kalau beda, jumlah sebulan tidak akan sama dengan Total
-    // Forecast, dan itu bukan salah hitung tapi memang isiannya beda.
-    get fcHariKerjaKalender() { return this.fcTanggalKerja.length; },
-    get fcHariKerjaBeda() {
-      const hk = this.dpNum(this.fcHariKerja);
-      return hk !== null && hk !== 0 && hk !== this.fcHariKerjaKalender;
-    },
-    // Hari libur TIDAK diisi rumus: Sabtu, Minggu, dan tanggal merah di
-    // tabel hari_libur. Tanggal yang dicatat sebagai "ganti_hari" dihitung
-    // sebagai hari kerja walaupun jatuh di akhir pekan.
+    // Hari kerja menurut kalender: Sabtu, Minggu, dan tanggal merah di
+    // tabel hari_libur dibuang; tanggal "ganti_hari" tetap dihitung kerja.
+    // Sekarang cuma dipakai mengarsir kolom, tidak lagi membagi angka.
     fcHariKerjaTgl(d) {
       const tgl = localDateStr(new Date(this.fcYear, this.fcMonth - 1, d));
       if (this.fcGantiHari.has(tgl)) return true;
@@ -1032,273 +1047,145 @@ function perencanaanPage() {
       const hari = new Date(this.fcYear, this.fcMonth - 1, d).getDay();
       return hari !== 0 && hari !== 6;
     },
-    // Isi bawaan 1 sel: hari kerja -> angka rumus, hari libur -> kosong.
-    fcRumus(uniq, d) {
-      const urutan = this.fcTanggalKerja.indexOf(d);
-      if (urutan === -1) return null;        // hari libur
-      return this.fcHarian(uniq, urutan);
+    get fcHariKerjaKalender() {
+      return this.fcDays.filter((d) => this.fcHariKerjaTgl(d)).length;
     },
-    // Ada ketikan manual di sel ini? (dipakai buat menandai warnanya)
-    fcAdaManual(uniq, d) {
-      const v = this.fcGrid[uniq]?.[d];
-      return v !== undefined && v !== "";
+    get fcHariKerjaBeda() {
+      const hk = this.dpNum(this.fcHariKerja);
+      return hk !== null && hk !== 0 && hk !== this.fcHariKerjaKalender;
     },
-    // Angka yang benar-benar dipakai sel ini: ketikan manual kalau ada,
-    // kalau tidak ya hasil rumus.
-    fcNilai(uniq, d) {
-      if (this.fcAdaManual(uniq, d)) return this.dpNum(this.fcGrid[uniq][d]);
-      return this.fcRumus(uniq, d);
+    // Angka untuk ditampilkan. 0 TETAP ditampilkan sebagai "0" -- di sheet
+    // ini 0 berarti "tidak ada pengiriman", bukan "kosong".
+    fcAngka(v) {
+      if (v === null || v === undefined || v === "") return "";
+      const n = Number(v);
+      return Number.isFinite(n) ? n.toLocaleString("en-US") : "";
     },
-    fcNilaiTeks(uniq, d) {
-      const n = this.fcNilai(uniq, d);
-      return n === null ? "" : String(n);
+    fcNilai(fiid, d) {
+      const v = this.fcGrid[fiid] ? this.fcGrid[fiid][d] : undefined;
+      return v === undefined || v === null ? null : Number(v);
     },
-    // Ketikan manual. Dikosongkan = hapus timpaan, sel kembali ikut rumus.
-    fcSetManual(uniq, d, v) {
-      const bersih = String(v ?? "").replace(/[^0-9]/g, "");
-      if (!this.fcGrid[uniq]) this.fcGrid[uniq] = {};
-      this.fcGrid[uniq][d] = bersih;
+    fcNilaiTeks(fiid, d) {
+      const n = this.fcNilai(fiid, d);
+      return n === null || !Number.isFinite(n) ? "" : n.toLocaleString("en-US");
     },
-    fcRowTotal(uniq) {
+    fcRowTotal(fiid) {
       let sum = 0, ada = false;
       for (const d of this.fcDays) {
-        const n = this.fcNilai(uniq, d);
-        if (n !== null) { sum += n; ada = true; }
+        const n = this.fcNilai(fiid, d);
+        if (n !== null && Number.isFinite(n)) { sum += n; ada = true; }
       }
       return ada ? sum.toLocaleString("en-US") : "";
     },
     fcColTotal(d) {
       let sum = 0, ada = false;
-      for (const r of DP_ROWS) {
-        const n = this.fcNilai(r.uniq, d);
-        if (n !== null) { sum += n; ada = true; }
+      for (const r of this.fcRows) {
+        const n = this.fcNilai(r.fiid, d);
+        if (n !== null && Number.isFinite(n)) { sum += n; ada = true; }
       }
       return ada ? sum.toLocaleString("en-US") : "";
     },
     fcGrandTotal() {
       let sum = 0, ada = false;
-      for (const r of DP_ROWS) for (const d of this.fcDays) {
-        const n = this.fcNilai(r.uniq, d);
-        if (n !== null) { sum += n; ada = true; }
+      for (const r of this.fcRows) for (const d of this.fcDays) {
+        const n = this.fcNilai(r.fiid, d);
+        if (n !== null && Number.isFinite(n)) { sum += n; ada = true; }
       }
       return ada ? sum.toLocaleString("en-US") : "";
-    },
-    // ---- Tempel dari Excel & blok sel (sama seperti Delivery Plan) ----
-    fcPaste(ev, rowIdx, day) {
-      if (!this.isLeaderOrAdmin()) return;
-      const cd = ev.clipboardData || window.clipboardData;
-      if (!cd) return;
-      const html = cd.getData ? cd.getData("text/html") : "";
-      const text = cd.getData ? cd.getData("text") : "";
-      if (!html && !text) return;
-      ev.preventDefault();
-      let matrix = html ? this.pvParseHtmlTable(html) : null;
-      if (!matrix) {
-        const lines = String(text).replace(/\r\n?/g, "\n").split("\n");
-        while (lines.length && lines[lines.length - 1].trim() === "") lines.pop();
-        matrix = lines.map((line) => line.split("\t").map((c) => this.pvParsePasted(c)));
-      }
-      const days = this.fcDays;
-      let terisi = 0;
-      matrix.forEach((baris, ri) => {
-        const row = DP_ROWS[rowIdx + ri];
-        if (!row) return;
-        baris.forEach((cell, ci) => {
-          const d = day + ci;
-          if (!days.includes(d)) return;
-          const n = this.pvNum(cell);
-          this.fcSetManual(row.uniq, d, n === null ? "" : String(Math.round(n)));
-          terisi++;
-        });
-      });
-      if (terisi) this.flash(terisi + " sel diisi manual. Jangan lupa Simpan.");
-    },
-    fcSelA: null,
-    fcSelB: null,
-    fcDrag: false,
-    fcSelStart(ri, d, ev) {
-      if (!this.isLeaderOrAdmin()) return;
-      if (ev.shiftKey && this.fcSelA) { this.fcSelB = { r: ri, d }; ev.preventDefault(); return; }
-      this.fcSelA = { r: ri, d };
-      this.fcSelB = { r: ri, d };
-      this.fcDrag = true;
-    },
-    fcSelEnter(ri, d) {
-      if (!this.fcDrag) return;
-      if (this.fcSelB && this.fcSelB.r === ri && this.fcSelB.d === d) return;
-      this.fcSelB = { r: ri, d };
-      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    },
-    fcSelEnd() { this.fcDrag = false; },
-    fcSelClear() { this.fcSelA = null; this.fcSelB = null; this.fcDrag = false; },
-    fcSelBox() {
-      if (!this.fcSelA || !this.fcSelB) return null;
-      return {
-        r1: Math.min(this.fcSelA.r, this.fcSelB.r), r2: Math.max(this.fcSelA.r, this.fcSelB.r),
-        d1: Math.min(this.fcSelA.d, this.fcSelB.d), d2: Math.max(this.fcSelA.d, this.fcSelB.d),
-      };
-    },
-    fcSelHas(ri, d) {
-      const b = this.fcSelBox();
-      return !!b && ri >= b.r1 && ri <= b.r2 && d >= b.d1 && d <= b.d2;
-    },
-    fcSelCount() {
-      const b = this.fcSelBox();
-      return b ? (b.r2 - b.r1 + 1) * (b.d2 - b.d1 + 1) : 0;
-    },
-    fcSelKey(ev) {
-      if (this.activeTab !== "forecast") return;
-      if (ev.key !== "Delete" && ev.key !== "Backspace") return;
-      if (this.fcSelCount() < 2) return;
-      ev.preventDefault();
-      this.fcSelDelete();
-    },
-    // Hapus ketikan manual di sel yang ke-blok -> selnya balik ikut rumus.
-    fcSelDelete() {
-      if (!this.isLeaderOrAdmin()) return;
-      const b = this.fcSelBox();
-      if (!b) return;
-      const days = this.fcDays;
-      let n = 0;
-      for (let ri = b.r1; ri <= b.r2; ri++) {
-        const row = DP_ROWS[ri];
-        if (!row) continue;
-        for (let d = b.d1; d <= b.d2; d++) {
-          if (!days.includes(d)) continue;
-          if (this.fcAdaManual(row.uniq, d)) n++;
-          this.fcSetManual(row.uniq, d, "");
-        }
-      }
-      this.flash(n + " sel dikembalikan ke rumus. Tekan Simpan supaya tersimpan.");
     },
     fcTotalForecastSemua() {
       let sum = 0, ada = false;
-      for (const r of DP_ROWS) {
-        const n = this.dpNum(this.fcTotal[r.uniq]);
-        if (n !== null) { sum += n; ada = true; }
+      for (const r of this.fcRows) {
+        const n = Number(r.total_forecast);
+        if (r.total_forecast !== null && r.total_forecast !== undefined && Number.isFinite(n)) { sum += n; ada = true; }
       }
       return ada ? sum.toLocaleString("en-US") : "";
     },
-    fcClearMonth() {
-      if (!this.isLeaderOrAdmin()) return;
-      const nm = this.BULAN_LABELS[this.fcMonth - 1] + " " + this.fcYear;
-      if (!window.confirm("Kosongkan SEMUA forecast di " + nm + " (termasuk Total Forecast)?\n\nData di server baru benar-benar terhapus setelah kamu menekan Simpan.")) return;
-      this.fcTotal = this.fcBlankTotal();
-      this.fcHariKerja = "";
-      this.fcGrid = {};
-      this.fcSelClear();
-      this.flash("Total Forecast, Hari Kerja & ketikan manual " + nm + " dikosongkan. Tekan Simpan untuk menghapusnya di server.");
+    fcTotalOrderDay() {
+      let sum = 0, ada = false;
+      for (const r of this.fcRows) {
+        const n = Number(r.order_per_day);
+        if (r.order_per_day !== null && r.order_per_day !== undefined && Number.isFinite(n)) { sum += n; ada = true; }
+      }
+      return ada ? sum.toLocaleString("en-US") : "";
+    },
+    // Tinggi kartu Forecast = sisa layar dari posisi atasnya. Dihitung di
+    // JS, bukan CSS: jarak dari atas berubah-ubah tergantung tinggi header
+    // dan apakah sidebar terbuka, dan calc() tidak bisa tahu itu.
+    // Dipanggil ulang tiap kali isinya berubah -- tabel baru muncul setelah
+    // data datang, dan saat itu tingginya harus dipasang lagi.
+    fcPasTinggi() {
+      requestAnimationFrame(() => {
+        const el = document.getElementById("fc-panel");
+        if (!el) return;
+        const atas = el.getBoundingClientRect().top;
+        const sisa = window.innerHeight - atas - 16;   // 16 = napas bawah
+        el.style.height = Math.max(320, sisa) + "px";
+      });
     },
     async fetchForecast() {
       this.fcLoading = true;
-      this.fcTotal = this.fcBlankTotal();
-      this.fcHariKerja = "";
+      this.fcRows = [];
       this.fcGrid = {};
+      this.fcHariKerja = "";
       this.fcLibur = new Set();
       this.fcGantiHari = new Set();
-      this.fcSelClear();
       try {
         const lastDay = new Date(this.fcYear, this.fcMonth, 0).getDate();
         const start = localDateStr(new Date(this.fcYear, this.fcMonth - 1, 1));
         const end = localDateStr(new Date(this.fcYear, this.fcMonth - 1, lastDay));
-        const pns = DP_ROWS.map((r) => r.pn);
-        const [bulanRes, hkRes, liburRes, hariRes] = await Promise.all([
-          supabaseClient.from("forecast_bulanan").select("part_number,total_forecast")
-            .eq("periode", start),
+        const [barisRes, hariRes, hkRes, liburRes] = await Promise.all([
+          supabaseClient.from("forecast_part_bulanan").select("*").eq("periode", start),
+          supabaseClient.from("forecast_part_harian").select("fiid,tanggal,qty")
+            .gte("tanggal", start).lte("tanggal", end),
           supabaseClient.from("hari_kerja_bulanan").select("hari_kerja").eq("periode", start),
           supabaseClient.from("hari_libur").select("tanggal,jenis")
             .gte("tanggal", start).lte("tanggal", end),
-          supabaseClient.from("forecast_harian").select("part_number,tanggal,qty")
-            .in("part_number", pns).gte("tanggal", start).lte("tanggal", end),
         ]);
-        const gagal = bulanRes.error || hkRes.error || hariRes.error;
+        const gagal = barisRes.error || hariRes.error;
         if (gagal) {
           this.flash(/does not exist|schema cache|relation/i.test(gagal.message)
-            ? "Tabel forecast belum ada di database. Jalankan dulu SQL pembuat tabelnya."
+            ? "Tabel forecast_part_bulanan / forecast_part_harian belum ada di database. Jalankan dulu SQL pembuatnya."
             : "Gagal memuat forecast: " + gagal.message, true);
           return;
         }
-        // Tanggal merah -- kalau tabelnya bermasalah, anggap saja tidak ada
-        // (Sabtu/Minggu tetap dikecualikan), jangan sampai tabnya gagal buka.
+        // Tanggal merah: kalau tabelnya bermasalah, anggap tidak ada --
+        // Sabtu/Minggu tetap dikecualikan, jangan sampai tabnya gagal buka.
         for (const row of (liburRes.data || [])) {
           if (row.jenis === "ganti_hari") this.fcGantiHari.add(row.tanggal);
           else this.fcLibur.add(row.tanggal);
         }
-        // part_number -> uniq (baris tabel ini dikunci ke DP_ROWS)
-        const keUniq = {};
-        for (const r of DP_ROWS) keUniq[r.pn] = r.uniq;
-        for (const row of (bulanRes.data || [])) {
-          const u = keUniq[row.part_number];
-          if (!u) continue;
-          this.fcTotal[u] = row.total_forecast === null || row.total_forecast === undefined ? "" : String(row.total_forecast);
+        // Urutannya mengikuti kolom `urutan` dari sheet, supaya tampilan di
+        // sini sama persis dengan urutan baris di spreadsheet. Kalau kosong
+        // (data lama), jatuh ke urutan FIID.
+        this.fcRows = (barisRes.data || []).slice().sort((a, b) => {
+          const ua = a.urutan == null ? 9999 : Number(a.urutan);
+          const ub = b.urutan == null ? 9999 : Number(b.urutan);
+          if (ua !== ub) return ua - ub;
+          return String(a.fiid).localeCompare(String(b.fiid));
+        });
+        for (const row of (hariRes.data || [])) {
+          // Tanggal diambil langsung dari teks "YYYY-MM-DD" -- jangan lewat
+          // new Date(), supaya tidak bergeser gara-gara UTC.
+          const d = Number(String(row.tanggal).slice(8, 10));
+          if (!d) continue;
+          (this.fcGrid[row.fiid] || (this.fcGrid[row.fiid] = {}))[d] = row.qty;
         }
         const hk = (hkRes.data || [])[0];
         this.fcHariKerja = hk && hk.hari_kerja ? String(hk.hari_kerja) : "";
-        // Angka harian yang tersimpan dibandingkan dengan rumusnya; yang
-        // SAMA dianggap hasil rumus (tidak disimpan sebagai timpaan),
-        // yang BEDA berarti dulu diketik manual -> dipasang lagi sebagai
-        // timpaan. Dengan begitu mengubah Total Forecast / Hari Kerja
-        // tetap menggeser sel-sel yang memang ikut rumus.
-        for (const row of (hariRes.data || [])) {
-          const u = keUniq[row.part_number];
-          const d = Number(String(row.tanggal).slice(8, 10));
-          if (!u || !d) continue;
-          const qty = row.qty === null || row.qty === undefined ? null : Number(row.qty);
-          if (qty === null) continue;
-          if (qty !== this.fcRumus(u, d)) this.fcSetManual(u, d, String(qty));
-        }
         this.fcLoadedKey = this.fcYear + "-" + this.fcMonth;
       } finally {
         this.fcLoading = false;
+        this.fcPasTinggi();
       }
     },
-    async saveForecast() {
+    // Satu-satunya yang masih bisa diketik di tab ini. Angka forecast
+    // datang dari sheet, jadi tidak ada tombol simpan untuk tabelnya.
+    async simpanHariKerja() {
       if (!this.isLeaderOrAdmin()) { this.flash("Hanya admin/leader yang bisa menyimpan.", true); return; }
       this.fcSaving = true;
       try {
         const periode = this.fcPeriode;
-        const tanggalBulanIni = this.fcDays.map((d) => localDateStr(new Date(this.fcYear, this.fcMonth - 1, d)));
-        // 1) angka harian = isi sel apa adanya (hasil rumus di hari kerja,
-        //    atau ketikan manual). Hari libur & sel kosong tidak disimpan,
-        //    barisnya dihapus kalau sebelumnya ada.
-        const isi = [];
-        const hapus = {};   // part_number -> tanggal yang harus dihapus
-        for (const r of DP_ROWS) {
-          this.fcDays.forEach((d, i) => {
-            const tanggal = tanggalBulanIni[i];
-            const n = this.fcNilai(r.uniq, d);
-            if (n === null) (hapus[r.pn] || (hapus[r.pn] = [])).push(tanggal);
-            else isi.push({ part_number: r.pn, uniq: r.uniq, tanggal, qty: n });
-          });
-        }
-        if (isi.length) {
-          const { error } = await supabaseClient.from("forecast_harian")
-            .upsert(isi, { onConflict: "part_number,tanggal" });
-          if (error) { this.flash("Gagal simpan forecast harian: " + error.message, true); return; }
-        }
-        for (const pn of Object.keys(hapus)) {
-          const { error } = await supabaseClient.from("forecast_harian")
-            .delete().eq("part_number", pn).in("tanggal", hapus[pn]);
-          if (error) { this.flash("Gagal hapus forecast kosong: " + error.message, true); return; }
-        }
-        // 2) Total Forecast per part (per bulan)
-        const totalIsi = [], totalHapus = [];
-        for (const r of DP_ROWS) {
-          const n = this.dpNum(this.fcTotal[r.uniq]);
-          if (n === null) totalHapus.push(r.pn);
-          else totalIsi.push({ periode, part_number: r.pn, uniq: r.uniq, total_forecast: n });
-        }
-        if (totalIsi.length) {
-          const { error } = await supabaseClient.from("forecast_bulanan")
-            .upsert(totalIsi, { onConflict: "periode,part_number" });
-          if (error) { this.flash("Gagal simpan Total Forecast: " + error.message, true); return; }
-        }
-        if (totalHapus.length) {
-          const { error } = await supabaseClient.from("forecast_bulanan")
-            .delete().eq("periode", periode).in("part_number", totalHapus);
-          if (error) { this.flash("Gagal hapus Total Forecast kosong: " + error.message, true); return; }
-        }
-        // 3) Hari kerja (1 angka per bulan)
         const hk = this.dpNum(this.fcHariKerja);
         if (hk === null) {
           const { error } = await supabaseClient.from("hari_kerja_bulanan").delete().eq("periode", periode);
@@ -1308,8 +1195,7 @@ function perencanaanPage() {
             .upsert([{ periode, hari_kerja: hk }], { onConflict: "periode" });
           if (error) { this.flash("Gagal simpan hari kerja: " + error.message, true); return; }
         }
-        this.flash("Forecast tersimpan untuk " + this.BULAN_LABELS[this.fcMonth - 1] + " " + this.fcYear + ".");
-        await this.fetchForecast();
+        this.flash("Hari kerja tersimpan untuk " + this.BULAN_LABELS[this.fcMonth - 1] + " " + this.fcYear + ".");
       } finally {
         this.fcSaving = false;
       }

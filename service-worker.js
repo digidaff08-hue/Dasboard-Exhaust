@@ -5,7 +5,7 @@
 // ini cuma men-cache HTML/CSS/JS-nya, bukan data produksi.
 // =========================================================
 // Naikkan versi ini tiap ada perubahan besar supaya cache lama dibuang.
-const CACHE_NAME = "v341-nippo-lama-break";
+const CACHE_NAME = "v348-tanpa-kartu";
 
 const SHELL_FILES = [
   "/login.html",
@@ -26,6 +26,7 @@ const SHELL_FILES = [
   "/manifest.json",
   "/assets/style.css",
   "/assets/supabaseClient.js",
+  "/assets/cuti-jatah.js",
   "/assets/pengaturan.js",
   "/assets/realtime.js",
   "/assets/utils.js",
