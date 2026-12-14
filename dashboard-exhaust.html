@@ -102,6 +102,11 @@
   }
 </script>
 <script src="assets/supabaseClient.js"></script>
+<!-- Aturan hari produksi (mulai 07:00) dan rumus stok. Berkas yang sama
+     dipakai halaman Perencanaan Produksi, supaya tabel DATA IN & OUT dan
+     grafik CONTROL STOCK di bawah tidak bisa berselisih angka. -->
+<script src="assets/produksi-join.js?v=20261208a"></script>
+<script src="assets/stock-balance.js?v=20261212a"></script>
 <script src="assets/realtime.js"></script>
 </head>
 <body>
@@ -140,7 +145,11 @@
     <button class="sidebar-logout-collapsed" x-show="sidebarCollapsed" @click="logout()" title="Keluar"><svg class="sb-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button>
   </aside>
 
-  <main class="main">
+  <!-- dx-lengket hanya dipasang saat sub Grafik terbuka. Kalau kepala
+       halaman dibuat menempel untuk SEMUA tab, kepala tabel di tab lain
+       (yang juga sticky top:0) akan menyelinap di bawahnya. -->
+  <main class="main" :class="activeTab === 'plan_harian' && planSub === 'grafik' ? 'dx-lengket' : ''"
+        @resize.window="if (activeTab === 'plan_harian' && planSub === 'grafik') cswAturLengket()">
     <div class="dash-topbar">
       <div class="dash-title-block">
         <h1>DASHBOARD EXHAUST</h1>
@@ -1145,39 +1154,16 @@
       <div class="dxy-fill">
       <div class="plan-tab plan-skin dxy">
 
-        <!-- Header + filter tanggal -->
-        <div class="plan-head">
-          <div class="plan-head-title">
-            <p class="plan-head-main">Rencana Produksi Harian</p>
-            <p class="plan-head-sub">
-              <span x-text="planTanggalLabel"></span>
-            </p>
-          </div>
-          <div class="plan-head-tools">
-            <div class="plan-date-nav">
-              <button type="button" class="plan-nav-btn" title="Hari sebelumnya" @click="planBatalEdit(); planGeserHari(-1)">‹</button>
-              <input type="date" x-model="planTanggal" @input="planBatalEdit(); planTanggal = $event.target.value; fetchPlanHarian()" @change="planBatalEdit(); planTanggal = $event.target.value; fetchPlanHarian()">
-              <button type="button" class="plan-nav-btn" title="Hari berikutnya" @click="planBatalEdit(); planGeserHari(1)">›</button>
-            </div>
-            <!-- Edit DI TEMPAT: tombol ini cuma menyalakan mode edit, tidak
-                 pindah halaman. Kotak isian muncul di kolom PLAN tabel
-                 Shift 1/2 dan kolom Backlog tabel atas. -->
-            <template x-if="isAdmin() && !planEditMode">
-              <button type="button" class="btn-secondary btn-sm" @click="planMulaiEdit()">✏️ Edit Plan</button>
-            </template>
-            <!-- Angka garis CAPACITY (standar / +OT 3 jam / +OT 2 jam +
-                 Shift 1) diubah di form ini, bukan di dalam kode. -->
-            <template x-if="isAdmin() && !planEditMode">
-              <button type="button" class="btn-secondary btn-sm" @click="planCapaBuka()">⚙️ Capacity</button>
-            </template>
-            <template x-if="isAdmin() && planEditMode">
-              <span class="plan-edit-actions">
-                <button type="button" class="btn-primary btn-sm" :disabled="planSaving"
-                  @click="planSimpanEdit()" x-text="planSaving ? 'Menyimpan…' : '💾 Simpan'"></button>
-                <button type="button" class="btn-secondary btn-sm" :disabled="planSaving" @click="planBatalEdit()">Batal</button>
-              </span>
-            </template>
-          </div>
+
+        <!-- Sub-tab di dalam Plan Harian. Sengaja dibuat berbentuk pil
+             kecil, BUKAN tombol besar seperti tab atas -- supaya jelas ini
+             tingkat kedua dan orang tidak bingung mana yang induk. -->
+        <div class="plan-subtabs">
+          <template x-for="s in PLAN_SUBS" :key="s.kunci">
+            <button type="button" class="plan-subtab"
+              :class="planSub === s.kunci ? 'plan-subtab-aktif' : ''"
+              @click="planSubPilih(s.kunci)" x-text="s.nama"></button>
+          </template>
         </div>
 
         <!-- Form isian kapasitas per line. position:fixed, jadi tidak ikut
@@ -1329,6 +1315,51 @@
               <button type="button" class="btn-primary btn-sm" :disabled="planCapaSaving"
                 @click="planCapaSimpan()" x-text="planCapaSaving ? 'Menyimpan…' : '💾 Simpan'"></button>
             </div>
+          </div>
+        </div>
+
+        <!-- ===== SUB: DATA PLAN RESULT ===== -->
+        <!-- Isi lama tab Plan Harian, dipindah apa adanya ke dalam sub ini.
+             Pembungkusnya display:contents, jadi tidak menambah kotak baru
+             dan tata letak lamanya tidak bergeser sedikit pun. -->
+        <template x-if="planSub === 'result'">
+          <div class="plan-sub-isi">
+        <!-- Header + filter tanggal -->
+        <div class="plan-head">
+          <div class="plan-head-title">
+            <p class="plan-head-main">Rencana Produksi Harian</p>
+            <p class="plan-head-sub">
+              <span x-text="planTanggalLabel"></span>
+            </p>
+          </div>
+          <!-- Alat-alat ini (tanggal, Edit Plan, Capacity) hanya berlaku
+               untuk Data Plan Result. Di sub lain tidak ada artinya, dan
+               kalau tetap ditampilkan orang mengira isinya bergantung
+               tanggal padahal belum ada isinya. -->
+          <div class="plan-head-tools">
+            <div class="plan-date-nav">
+              <button type="button" class="plan-nav-btn" title="Hari sebelumnya" @click="planBatalEdit(); planGeserHari(-1)">‹</button>
+              <input type="date" x-model="planTanggal" @input="planBatalEdit(); planTanggal = $event.target.value; fetchPlanHarian()" @change="planBatalEdit(); planTanggal = $event.target.value; fetchPlanHarian()">
+              <button type="button" class="plan-nav-btn" title="Hari berikutnya" @click="planBatalEdit(); planGeserHari(1)">›</button>
+            </div>
+            <!-- Edit DI TEMPAT: tombol ini cuma menyalakan mode edit, tidak
+                 pindah halaman. Kotak isian muncul di kolom PLAN tabel
+                 Shift 1/2 dan kolom Backlog tabel atas. -->
+            <template x-if="isAdmin() && !planEditMode">
+              <button type="button" class="btn-secondary btn-sm" @click="planMulaiEdit()">✏️ Edit Plan</button>
+            </template>
+            <!-- Angka garis CAPACITY (standar / +OT 3 jam / +OT 2 jam +
+                 Shift 1) diubah di form ini, bukan di dalam kode. -->
+            <template x-if="isAdmin() && !planEditMode">
+              <button type="button" class="btn-secondary btn-sm" @click="planCapaBuka()">⚙️ Capacity</button>
+            </template>
+            <template x-if="isAdmin() && planEditMode">
+              <span class="plan-edit-actions">
+                <button type="button" class="btn-primary btn-sm" :disabled="planSaving"
+                  @click="planSimpanEdit()" x-text="planSaving ? 'Menyimpan…' : '💾 Simpan'"></button>
+                <button type="button" class="btn-secondary btn-sm" :disabled="planSaving" @click="planBatalEdit()">Batal</button>
+              </span>
+            </template>
           </div>
         </div>
 
@@ -1546,6 +1577,199 @@
             </div>
 
 
+          </div>
+        </template>
+          </div>
+        </template>
+
+        <!-- ===== SUB: GRAFIK \u2014 CONTROL STOCK WELDING EXHAUST =====
+             Rangka dulu: judul, kotak per part, dua kolom. Isi grafiknya
+             (batang IN/OUT, garis balance & stok) menyusul. -->
+        <template x-if="planSub === 'grafik'">
+          <div class="csw">
+            <div class="csw-head">
+              <p class="csw-judul">CONTROL STOCK WELDING EXHAUST</p>
+              <div class="csw-pilih">
+                <input type="month" class="csw-bulan" x-model="cswBulanInput">
+                <button type="button" class="csw-kini" x-show="!cswBulanIniAktif()"
+                        @click="cswKeBulanIni()">Bulan ini</button>
+              </div>
+            </div>
+
+            <template x-if="cswError">
+              <div class="error-msg" x-text="cswError"></div>
+            </template>
+            <template x-if="!cswError && cswLoading">
+              <p class="csw-kosong">Memuat daftar part\u2026</p>
+            </template>
+            <template x-if="!cswError && !cswLoading && cswKartu.length === 0">
+              <p class="csw-kosong">
+                Belum ada data Forecast untuk <span x-text="cswBulanLabel()"></span>.
+                Kirim dulu dari tab Forecast Terbaru di spreadsheet.
+              </p>
+            </template>
+
+            <div class="csw-grid" x-show="cswKartu.length > 0">
+              <template x-for="k in cswKartu" :key="k.kunci">
+                <div class="csw-sel">
+                  <p class="csw-sel-judul" x-text="k.judul"></p>
+                  <div class="csw-plot">
+                    <canvas :id="'csw-c-' + k.kunci"></canvas>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+
+        <!-- ===== SUB: CONTROL DELIVERY (belum ada isinya) ===== -->
+        <!-- ===== SUB: CONTROL DELIVERY =====
+             Kerangka dulu, angkanya menyusul. Kolom tanggal mengikuti
+             jumlah hari bulan yang dipilih, tiap tanggal terbelah dua
+             (Plan Delv / Act Prod), dan di ujung kanan ada TOTAL untuk
+             masing-masing. -->
+        <template x-if="planSub === 'delivery'">
+          <div class="cd" x-init="$nextTick(() => cdAturLengket())"
+               @resize.window="cdAturLengket()">
+            <div class="cd-head">
+              <p class="cd-judul">CONTROL DELIVERY</p>
+              <div class="cd-pilih">
+                <input type="month" class="csw-bulan" x-model="cdBulanInput">
+                <button type="button" class="csw-kini" x-show="!cdBulanIniAktif()"
+                        @click="cdKeBulanIni()">Bulan ini</button>
+              </div>
+            </div>
+
+            <template x-if="cdError">
+              <div class="error-msg" x-text="cdError"></div>
+            </template>
+            <template x-if="!cdError && cdLoading">
+              <p class="csw-kosong">Memuat daftar part&hellip;</p>
+            </template>
+            <template x-if="!cdError && !cdLoading && cdBaris.length === 0">
+              <p class="csw-kosong">
+                Belum ada data Forecast untuk <span x-text="cdBulanLabel()"></span>.
+                Kirim dulu dari tab Forecast Terbaru di spreadsheet.
+              </p>
+            </template>
+
+            <div class="cd-wrap" x-show="cdBaris.length > 0">
+              <table class="cd-table">
+                <thead>
+                  <tr>
+                    <th rowspan="2" class="cd-l1">NO</th>
+                    <th rowspan="2" class="cd-l2">LINE</th>
+                    <th rowspan="2" class="cd-l3">FII ID</th>
+                    <th rowspan="2" class="cd-l4">PART NO</th>
+                    <th colspan="2" class="cd-grup">FORECAST</th>
+                    <th rowspan="2" class="cd-lapis"></th>
+                    <th colspan="5" class="cd-grup">WEEK ( pcs )</th>
+                    <th rowspan="2" class="cd-tot">TOTAL</th>
+                    <th rowspan="2" class="cd-pst">%</th>
+                    <template x-for="d in cdDays" :key="'cd-h-'+d">
+                      <th colspan="2" class="cd-grup cd-tgl"
+                          :class="cdHariKerja(d) ? '' : 'cd-libur'" x-text="d"></th>
+                    </template>
+                    <th colspan="2" class="cd-grup cd-akhir">TOTAL</th>
+                  </tr>
+                  <tr>
+                    <th class="cd-sub">MONTH</th>
+                    <th class="cd-sub">DAY</th>
+                    <template x-for="w in CD_WEEK" :key="'cd-w-'+w">
+                      <th class="cd-sub" x-text="w"></th>
+                    </template>
+                    <template x-for="d in cdDays" :key="'cd-s-'+d">
+                      <template x-for="s in ['Plan Delv','Act Prod']" :key="'cd-s-'+d+'-'+s">
+                        <th class="cd-sub cd-sub-hari"
+                            :class="[cdHariKerja(d) ? '' : 'cd-libur',
+                                     s === 'Act Prod' ? 'cd-hari-akhir' : '']"
+                            x-text="s"></th>
+                      </template>
+                    </template>
+                    <th class="cd-sub cd-akhir">Plan Delv</th>
+                    <th class="cd-sub cd-akhir">Act Prod</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <!-- Satu x-for datar, bukan bersarang: x-for di dalam
+                       x-for yang melahirkan beberapa <tr> per part bikin
+                       urutan baris acak waktu bulan diganti. -->
+                  <template x-for="b in cdBaris" :key="b.kunci">
+                    <tr :class="b.pertama ? 'cd-awal' : ''">
+                      <template x-if="b.pertama">
+                        <td class="cd-l1 mono" :rowspan="b.jumlahLapis" x-text="b.no"></td>
+                      </template>
+                      <template x-if="b.pertama">
+                        <td class="cd-l2" :rowspan="b.jumlahLapis" x-text="b.line"></td>
+                      </template>
+                      <template x-if="b.pertama">
+                        <td class="cd-l3 mono" :rowspan="b.jumlahLapis" x-text="b.fiid"></td>
+                      </template>
+                      <template x-if="b.pertama">
+                        <td class="cd-l4 mono" :rowspan="b.jumlahLapis" x-text="b.part_number"></td>
+                      </template>
+                      <template x-if="b.pertama">
+                        <td class="cd-sel cd-angka" :rowspan="b.jumlahLapis"
+                            x-text="cdAngka(b.fc_month)"></td>
+                      </template>
+                      <template x-if="b.pertama">
+                        <td class="cd-sel cd-angka" :rowspan="b.jumlahLapis"
+                            x-text="cdAngka(b.fc_day)"></td>
+                      </template>
+                      <td class="cd-lapis" x-text="b.lapisNama"></td>
+                      <template x-for="w in CD_WEEK" :key="b.kunci+'-w-'+w">
+                        <td class="cd-sel"></td>
+                      </template>
+                      <td class="cd-tot"></td>
+                      <td class="cd-pst"></td>
+                      <template x-for="d in cdDays" :key="b.kunci+'-d-'+d">
+                        <template x-for="s in ['p','a']" :key="b.kunci+'-d-'+d+'-'+s">
+                          <td class="cd-sel cd-angka"
+                              :class="[cdHariKerja(d) ? '' : 'cd-libur',
+                                       s === 'a' ? 'cd-hari-akhir' : '',
+                                       s === 'a' ? cdKelasAct(b, d) : '']"
+                              x-text="b.lapisKunci === 'total' ? cdSelTeks(b, d, s) : ''"></td>
+                        </template>
+                      </template>
+                      <td class="cd-sel cd-akhir cd-angka"
+                          x-text="b.lapisKunci === 'total' ? cdTotalBaris(b, 'p') : ''"></td>
+                      <td class="cd-sel cd-akhir cd-angka"
+                          x-text="b.lapisKunci === 'total' ? cdTotalBaris(b, 'a') : ''"></td>
+                    </tr>
+                  </template>
+                  <tr class="cd-jumlah">
+                    <td class="cd-l1"></td>
+                    <td class="cd-l2"></td>
+                    <td class="cd-l3"></td>
+                    <td class="cd-l4">TOTAL</td>
+                    <td class="cd-sel cd-angka" x-text="cdJumlah('total_forecast')"></td>
+                    <td class="cd-sel cd-angka" x-text="cdJumlah('order_per_day')"></td>
+                    <td class="cd-lapis"></td>
+                    <template x-for="w in CD_WEEK" :key="'cd-jw-'+w">
+                      <td class="cd-sel"></td>
+                    </template>
+                    <td class="cd-tot"></td>
+                    <td class="cd-pst"></td>
+                    <template x-for="d in cdDays" :key="'cd-jd-'+d">
+                      <template x-for="s in ['p','a']" :key="'cd-jd-'+d+'-'+s">
+                        <td class="cd-sel cd-angka"
+                            :class="[cdHariKerja(d) ? '' : 'cd-libur',
+                                     s === 'a' ? 'cd-hari-akhir' : '']"
+                            x-text="cdTotalKolom(d, s)"></td>
+                      </template>
+                    </template>
+                    <td class="cd-sel cd-akhir cd-angka" x-text="cdTotalAkhir('p')"></td>
+                    <td class="cd-sel cd-akhir cd-angka" x-text="cdTotalAkhir('a')"></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p class="hint" style="margin-top:10px;" x-show="cdBaris.length > 0">
+              <b>PLAN DELV</b> = OUT Delivery Lokal + Export, <b>ACT PROD</b> = IN ( Produksi ).
+              Semuanya dibaca dari sumber yang sama dengan <b>DATA IN &amp; OUT</b>, bukan
+              disalin. Baris <b>Rata</b> belum diisi &mdash; aturannya belum ditentukan.
+            </p>
           </div>
         </template>
       </div>

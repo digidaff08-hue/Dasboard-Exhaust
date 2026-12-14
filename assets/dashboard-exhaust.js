@@ -1,3 +1,220 @@
+// Pembantu kecil grafik CONTROL STOCK. Ditaruh di lingkup modul, bukan
+// sebagai metode, supaya bisa dipanggil dari dalam konfigurasi Chart.js
+// tanpa ikut terseret masalah nilai `this`.
+function CSW_ANGKA(v) {
+  return Number(v).toLocaleString("en-US");
+}
+// ── Menata label angka supaya tidak ada yang bertumpuk ──────────────
+//
+// Syaratnya dua: semua angka SELALU di atas titiknya, dan tidak boleh
+// ada yang bertindihan. Jarak tetap tidak bisa memenuhi keduanya --
+// jarak garis biru ke garis pink berubah-ubah mengikuti data, jadi di
+// hari tertentu keduanya pasti bertabrakan berapa pun jaraknya dipatok.
+//
+// Karena itu posisinya dihitung saat menggambar: tiap label dicarikan
+// baris kosong paling bawah di ATAS titiknya, dengan memeriksa kotak
+// label yang sudah lebih dulu ditaruh. Lebar teksnya diukur sungguhan
+// pakai measureText, bukan ditaksir dari jumlah huruf.
+// Grafik hidup disimpan di sini, BUKAN di dalam state Alpine. Objek di
+// state Alpine dibungkus Proxy reaktif; membungkus instance Chart begitu
+// membuat Chart.update() memanggil dirinya sendiri tanpa henti sampai
+// "Maximum call stack size exceeded".
+var CSW_CHARTS = {};
+var CSW_JARAK_DASAR = 2;
+var CSW_UKURAN_ACUAN = 7;      // ukuran huruf angka garis
+
+function CSW_FONT_GARIS(c) {
+  const u = c.chart && c.chart.$cswUkuran;
+  return { size: u || CSW_UKURAN_ACUAN, weight: "700" };
+}
+function CSW_SUSUN_LABEL(chart) {
+  if (!chart || !chart.scales || !chart.scales.x) return;
+  const g = chart.ctx;
+  // Angka di dalam batang ditempatkan DULU: posisinya terkunci di tengah
+  // batangnya, tidak bisa digeser. Kotaknya jadi rintangan yang harus
+  // dihindari angka garis -- kalau tidak, angka Balance yang rendah bisa
+  // mendarat tepat di atas angka batang.
+  // Ukuran huruf angka garis TETAP, tidak menyesuaikan lebar kotak.
+  //
+  // Pernah dibuat menyesuaikan, dan hasilnya salah: ukurannya dihitung
+  // saat grafik baru lahir -- waktu kotaknya belum selebar nanti -- lalu
+  // DISIMPAN oleh plugin datalabels. Hurufnya jadi kecil sekali dan baru
+  // normal setelah jendela diubah ukurannya.
+  //
+  // Ternyata memang tidak diperlukan: begitu angka batang yang mengalah
+  // (lihat urutan di bawah), dorongan terbesar tinggal 11px dengan huruf
+  // tetap 7px -- bahkan sedikit lebih rapat daripada versi adaptifnya.
+  chart.$cswUkuran = CSW_UKURAN_ACUAN;
+  // Angka GARIS ditempatkan lebih dulu, dan hanya saling menghindari
+  // sesamanya. Dulu angka batang ikut jadi rintangan, dan karena batang
+  // bisa tinggi, satu angka garis bisa terdorong 32px ke atas sampai
+  // kelihatan lepas dari garisnya.
+  //
+  // Urutan ini mencerminkan siapa yang wajib: angka garis harus tampil
+  // semuanya, sedangkan angka batang memang sejak awal "kalau muat".
+  // Jadi angka batang yang mengalah, bukan angka garis yang terbang.
+  const sudah = [];
+  const titik = [];
+  chart.data.datasets.forEach((ds, si) => {
+    const dl = ds.datalabels || {};
+    if (!dl._tataSendiri) return;
+    const skala = chart.scales[ds.yAxisID];
+    if (!skala) return;
+    ds.data.forEach((v, i) => {
+      if (v === null || v === undefined) return;
+      const teks = typeof dl.formatter === "function"
+        ? dl.formatter(v, { dataIndex: i, dataset: ds }) : String(v);
+      if (!teks) return;
+      const ukuran = chart.$cswUkuran || CSW_UKURAN_ACUAN;
+      g.save();
+      g.font = "700 " + ukuran + "px sans-serif";
+      const lebar = g.measureText(teks).width;
+      g.restore();
+      titik.push({
+        si, i, lebar, tinggi: ukuran + 2,
+        x: chart.scales.x.getPixelForValue(i),
+        y: skala.getPixelForValue(v),
+      });
+    });
+  });
+  // Dari kiri ke kanan; pada hari yang sama, titik terbawah dilayani
+  // dulu supaya dia yang dapat baris terdekat dan yang di atasnya
+  // menyusul ke atas -- bukan sebaliknya.
+  titik.sort((a, b) => a.x - b.x || b.y - a.y);
+  const peta = {};
+  // Batas pendorongan: dua baris. Angka yang terdorong lebih jauh dari
+  // ini berhenti terlihat menempel pada garisnya -- lebih baik berdempetan
+  // sedikit tapi menempel, daripada melayang di ruang kosong.
+  const BATAS_JARAK = 24;
+  for (const t of titik) {
+    const x1 = t.x - t.lebar / 2, x2 = t.x + t.lebar / 2;
+    const tumpang = (jarak) => {
+      const y2 = t.y - jarak, y1 = y2 - t.tinggi;
+      let luas = 0;
+      for (const p of sudah) {
+        const w = Math.min(x2, p.x2) - Math.max(x1, p.x1);
+        const h = Math.min(y2, p.y2) - Math.max(y1, p.y1);
+        if (w > 0 && h > 0) luas += w * h;
+      }
+      return luas;
+    };
+    let jarak = CSW_JARAK_DASAR;
+    let terbaik = jarak, luasTerbaik = Infinity;
+    while (jarak <= BATAS_JARAK) {
+      const luas = tumpang(jarak);
+      if (luas === 0) { luasTerbaik = 0; terbaik = jarak; break; }
+      // Kalau tidak ada yang benar-benar kosong, pakai yang paling
+      // sedikit bertindihan -- bukan yang paling jauh.
+      if (luas < luasTerbaik) { luasTerbaik = luas; terbaik = jarak; }
+      jarak += t.tinggi;
+    }
+    const y2 = t.y - terbaik, y1 = y2 - t.tinggi;
+    sudah.push({ x1, x2, y1, y2 });
+    peta[t.si + ":" + t.i] = terbaik;
+  }
+  chart.$cswJarakLabel = peta;
+  // Baru sekarang angka batang: yang bertabrakan dengan angka garis yang
+  // sudah ditempatkan, disembunyikan.
+  CSW_SUSUN_BATANG(chart, sudah);
+}
+
+// ── Angka di dalam batang ───────────────────────────────────────────
+//
+// Batangnya sempit (31 hari dalam satu kotak), jadi angkanya diputar
+// tegak supaya "202" memakan ~7px lebar, bukan ~13px.
+//
+// Angka hanya ditampilkan kalau MUAT di dalam batangnya sendiri. Batang
+// pendek dibiarkan kosong: memaksakan angkanya ke situ berarti dia
+// meluber ke batang tetangga di atasnya, dan itu persis tumpang tindih
+// yang harus dihindari. Angkanya tetap bisa dilihat lewat tooltip.
+function CSW_SUSUN_BATANG(chart, kotakGaris) {
+  const g = chart.ctx;
+  const muat = {};
+  const kotak = [];
+  const halangan = kotakGaris || [];
+  chart.data.datasets.forEach((ds, si) => {
+    const dl = ds.datalabels || {};
+    if (!dl._tataBatang) return;
+    const meta = chart.getDatasetMeta(si);
+    ds.data.forEach((v, i) => {
+      const kunci = si + ":" + i;
+      const el = meta && meta.data ? meta.data[i] : null;
+      if (!el || v === null || v === undefined || Number(v) === 0) { muat[kunci] = false; return; }
+      const teks = String(Math.round(v));
+      const f = dl.font || {};
+      g.save();
+      g.font = (f.weight || "400") + " " + (f.size || 12) + "px sans-serif";
+      const lebarTeks = g.measureText(teks).width;
+      g.restore();
+      const tinggiTeks = f.size || 12;
+      const dasar = el.base === undefined ? el.y : el.base;
+      const tinggiBatang = Math.abs(dasar - el.y);
+      const lebarBatang = el.width || 0;
+      // Diputar tegak: panjang teks memakan TINGGI batang, tinggi huruf
+      // memakan LEBAR batang.
+      let cukup = tinggiBatang >= lebarTeks + 3 && lebarBatang >= tinggiTeks + 1;
+      const tengah = (el.y + dasar) / 2;
+      const k = {
+        x1: el.x - tinggiTeks / 2, x2: el.x + tinggiTeks / 2,
+        y1: tengah - lebarTeks / 2, y2: tengah + lebarTeks / 2,
+      };
+      // Bertabrakan dengan angka garis -> angka batang ini dilewati.
+      if (cukup && halangan.some((p) =>
+        k.x1 < p.x2 && p.x1 < k.x2 && k.y1 < p.y2 && p.y1 < k.y2)) cukup = false;
+      muat[kunci] = cukup;
+      if (cukup) kotak.push(k);
+    });
+  });
+  chart.$cswMuatBatang = muat;
+  return kotak;
+}
+// Satu bentuk untuk ketiga batang, warnanya saja yang beda menyesuaikan
+// warna batangnya supaya tetap terbaca.
+function CSW_LABEL_BATANG(warna) {
+  return {
+    _tataBatang: true,
+    display: (c) => CSW_MUAT_BATANG(c),
+    anchor: "center", align: "center", rotation: -90,
+    color: warna, font: { size: 6, weight: "700" },
+    formatter: (v) => (v === null || Number(v) === 0 ? "" : String(Math.round(v))),
+  };
+}
+function CSW_MUAT_BATANG(c) {
+  const peta = c.chart && c.chart.$cswMuatBatang;
+  return !!(peta && peta[c.datasetIndex + ":" + c.dataIndex]);
+}
+function CSW_JARAK(c) {
+  const peta = c.chart && c.chart.$cswJarakLabel;
+  const v = peta && peta[c.datasetIndex + ":" + c.dataIndex];
+  return v === undefined ? CSW_JARAK_DASAR : v;
+}
+// Dihitung ulang tiap kali tata letak berubah (muat pertama, ganti
+// bulan, ukuran jendela berubah).
+// Hook-nya beforeDraw, dan itu disengaja:
+//
+//   afterLayout  -> terlalu awal, posisi batang belum final.
+//   afterUpdate  -> pernah dicoba dan HASILNYA KACAU: petanya dihitung
+//                   sekali lalu dipakai untuk gambar-gambar berikutnya,
+//                   padahal tinggi kotak grafik masih berubah sesudah
+//                   itu. Jarak yang dihitung untuk geometri lama dipakai
+//                   di geometri baru, dan angkanya melayang jauh dari
+//                   garisnya.
+//   beforeDraw   -> dihitung ulang tepat sebelum SETIAP gambar, jadi
+//                   selalu cocok dengan geometri saat itu juga.
+//
+// Satu-satunya kelemahan beforeDraw: pada pembuatan grafik, plugin
+// datalabels sudah menyimpan modelnya lebih dulu sehingga angka di
+// batang belum muncul. Itu diselesaikan di cswGambarSatu() dengan satu
+// kali gambar ulang, bukan dengan memindahkan hook ini.
+var CSW_PLUGIN_LABEL = {
+  id: "cswTataLabel",
+  beforeDraw: (chart) => CSW_SUSUN_LABEL(chart),
+};
+function CSW_TGL(th, bl, d) {
+  const p = (n) => (n < 10 ? "0" : "") + n;
+  return th + "-" + p(bl) + "-" + p(d);
+}
+
 // =========================================================
 // Dashboard Exhaust -- logika Alpine.js dashboard-exhaust.html
 // (dulu inline di <script>; dipindah apa adanya).
@@ -22,6 +239,13 @@
 const TAB_UNTUK_SEMUA = {
   plan_harian: false,
 };
+
+// Sub-tab di dalam tab Plan Harian.
+const PLAN_SUBS = [
+  { kunci: "result",   nama: "Data Plan Result" },
+  { kunci: "grafik",   nama: "Grafik" },
+  { kunci: "delivery", nama: "Control Delivery" },
+];
 
 // Dua kolom ringkasan "FY '25" & "FY '26" di paling kiri grafik bulanan.
 // Dipakai bersama oleh tab Tahunan, Kontrol Downtime, dan Kontrol Kualitas
@@ -406,6 +630,11 @@ function dashboardExhaust() {
     // Tab yang tidak terdaftar di sana selalu boleh dibuka.
     bolehLihatTab(tab) {
       if (TAB_UNTUK_SEMUA[tab] !== false) return true;
+      // Plan Harian: admin (Admin, Jumadi, Sri Hartono, Teguh -- semuanya
+      // sudah role admin) ditambah akun Guest. Dikunci lewat ROLE, bukan
+      // daftar nama: kalau nanti ada orang baru yang perlu akses, cukup
+      // diberi role-nya, kodenya tidak perlu diubah.
+      if (tab === "plan_harian") return this.isAdmin() || this.isGuest();
       return this.isAdmin();
     },
     // Akun tamu: hanya lihat Dashboard Exhaust, semua menu lain disembunyikan.
@@ -452,7 +681,7 @@ function dashboardExhaust() {
       // Tinggi "satu layar" diukur ulang: tiap tab punya bilah filter
       // sendiri, jadi jarak ke awal isinya bisa berbeda.
       this.$nextTick(() => this.ukurAtasSatuLayar());
-      if (tab === "plan_harian") { await this.fetchPlanHarian(); return; }
+      if (tab === "plan_harian") { this.planSub = "result"; this.cswBerhentiPantau(); await this.fetchPlanHarian(); return; }
       // Tab langsung digambar pakai data yang sudah ada di memori (hasil
       // prefetch di init() / kunjungan sebelumnya), baru kemudian fetch
       // -- jadi tidak ada layar "Memuat data" saat pindah tab.
@@ -6129,6 +6358,724 @@ function dashboardExhaust() {
     // ══════════════════════════════════════
     // PLAN HARIAN
     // ══════════════════════════════════════
+    // Sub-tab yang sedang dibuka. Sengaja TIDAK diingat antar kunjungan:
+    // kalau diingat, besok membuka Plan Harian langsung mendarat di
+    // halaman "Coming soon" dan itu terlihat seperti aplikasi rusak.
+    PLAN_SUBS: PLAN_SUBS,
+    planSub: "result",
+    // Pindah ke Grafik lalu balik ke Data Plan Result membuat Alpine
+    // MEMBUANG canvas lama dan membuat canvas baru yang kosong. Tanpa
+    // digambar ulang di sini, panel CAPACITY tinggal kotak kosong.
+    planSubPilih(kunci) {
+      this.planSub = kunci;
+      if (kunci === "result") this.$nextTick(() => this.renderPlanKapasitas());
+      if (kunci === "grafik") {
+        this.cswMuat();
+        this.cswMulaiPantau();
+        this.$nextTick(() => this.cswAturLengket());
+      }
+      else this.cswBerhentiPantau();
+      if (kunci === "delivery") this.cdMuat();
+    },
+
+    // ---------- CONTROL DELIVERY ----------
+    get cdDays() {
+      const n = new Date(this.cdYear, this.cdMonth, 0).getDate();
+      return Array.from({ length: n }, (_, i) => i + 1);
+    },
+    get cdPeriode() {
+      const p = (n) => (n < 10 ? "0" : "") + n;
+      return this.cdYear + "-" + p(this.cdMonth) + "-01";
+    },
+    get cdBulanInput() {
+      const p = (n) => (n < 10 ? "0" : "") + n;
+      return this.cdYear + "-" + p(this.cdMonth);
+    },
+    set cdBulanInput(v) {
+      const m = String(v || "").match(/^(\d{4})-(\d{2})$/);
+      if (!m) return;
+      this.cdYear = Number(m[1]);
+      this.cdMonth = Number(m[2]);
+      this.cdMuat(true);
+    },
+    cdBulanIniAktif() {
+      const k = new Date();
+      return this.cdYear === k.getFullYear() && this.cdMonth === k.getMonth() + 1;
+    },
+    cdKeBulanIni() {
+      const k = new Date();
+      this.cdYear = k.getFullYear();
+      this.cdMonth = k.getMonth() + 1;
+      this.cdMuat(true);
+    },
+    cdBulanLabel() {
+      return this.CSW_BULAN_NAMA[this.cdMonth - 1] + " " + this.cdYear;
+    },
+    // Kosong tetap kosong. Angka 0 yang dikarang dari sel kosong lebih
+    // berbahaya daripada sel yang memang dibiarkan kosong.
+    cdAngka(v) {
+      if (v === null || v === undefined || v === "") return "";
+      const n = Number(v);
+      return Number.isFinite(n) ? n.toLocaleString("en-US") : "";
+    },
+    cdJumlah(kunci) {
+      let sum = 0, ada = false;
+      for (const r of this.cdRows) {
+        const n = Number(r[kunci]);
+        if (r[kunci] !== null && r[kunci] !== undefined && r[kunci] !== "" && Number.isFinite(n)) {
+          sum += n; ada = true;
+        }
+      }
+      return ada ? sum.toLocaleString("en-US") : "";
+    },
+    cdHariKerja(d) {
+      const hari = new Date(this.cdYear, this.cdMonth - 1, d).getDay();
+      return hari !== 0 && hari !== 6;
+    },
+    // Daftar baris dibangun SEKALI ke dalam state, bukan lewat getter.
+    // Getter yang merakit ulang array tiap render membuat Alpine mengira
+    // seluruh daftar berganti, dan barisnya beranak atau tertukar waktu
+    // bulan diganti -- itu pernah terjadi di DATA IN & OUT.
+    cdSusunBaris() {
+      const out = [];
+      this.cdRows.forEach((r, i) => {
+        this.CD_LAPIS.forEach((lp, k) => {
+          out.push({
+            kunci: r.fiid + "|" + lp.kunci,
+            no: i + 1,
+            line: r.line || "",
+            fiid: r.fiid,
+            part_number: r.part_number,
+            // Kolom FORECAST: dua-duanya dari forecast_part_bulanan,
+            // tabel dan periode yang sama dengan subs Forecast --
+            // total_forecast = kolom FORECAST, order_per_day = ORDER/DAY.
+            // Dibaca langsung, bukan disalin, jadi tidak bisa berbeda.
+            fc_month: r.total_forecast,
+            fc_day: r.order_per_day,
+            lapisKunci: lp.kunci,
+            lapisNama: lp.nama,
+            pertama: k === 0,
+            jumlahLapis: this.CD_LAPIS.length,
+          });
+        });
+      });
+      this.cdBaris = out;
+    },
+    // Tinggi baris pertama header diukur, lalu dipakai sebagai titik
+    // paku baris kedua. Harus diukur ulang tiap kali tata letak berubah
+    // (muat pertama, ganti bulan, ukuran jendela atau zoom berubah) --
+    // tinggi baris ikut berubah mengikuti ukuran huruf.
+    cdAturLengket() {
+      const tabel = document.querySelector(".cd-table");
+      if (!tabel || !tabel.tHead || !tabel.tHead.rows.length) return;
+      const t = tabel.tHead.rows[0].getBoundingClientRect().height;
+      if (!t) return;
+      // Dikurangi setengah piksel supaya baris kedua sedikit menindih,
+      // bukan menyisakan celah rambut akibat pembulatan sub-piksel.
+      tabel.style.setProperty("--cd-h1", (t - 0.5) + "px");
+    },
+    async cdMuat(paksa) {
+      const periode = this.cdPeriode;
+      if (!paksa && this.cdSudahMuat === periode && this.cdRows.length) {
+        this.$nextTick(() => this.cdAturLengket());
+        return;
+      }
+      this.cdLoading = true;
+      this.cdError = "";
+      const th = this.cdYear, bl = this.cdMonth;
+      const akhir = CSW_TGL(th, bl, new Date(th, bl, 0).getDate());
+
+      // Lapis harian dan produksi diambil lewat assets/stock-balance.js
+      // -- berkas yang sama yang dipakai tabel DATA IN & OUT dan grafik,
+      // jadi angkanya tidak bisa berbeda antar halaman.
+      const [bulanan, harian, produksi] = await Promise.all([
+        supabaseClient.from("forecast_part_bulanan")
+          .select("fiid,part_number,total_forecast,order_per_day,urutan")
+          .eq("periode", periode)
+          .order("urutan", { ascending: true }),
+        sbAmbilHarian(supabaseClient, ["out_lokal", "out_export"], periode, akhir),
+        sbAmbilProduksi(supabaseClient, th, bl),
+      ]);
+      this.cdLoading = false;
+
+      if (bulanan.error) {
+        this.cdRows = []; this.cdBaris = []; this.cdGrid = {}; this.cdProd = {};
+        this.cdError = "Gagal memuat daftar part: " + bulanan.error.message;
+        return;
+      }
+      // Satu sumber gagal bukan alasan mengosongkan seluruh tabel, tapi
+      // harus disebut -- bukan dibiarkan terlihat seperti "tidak ada data".
+      const rusak = [];
+      if (harian.error) rusak.push("OUT Delivery: " + harian.error.message);
+      if (produksi.error) rusak.push("IN Produksi: " + produksi.error.message);
+      this.cdError = rusak.length ? rusak.join(" | ") + " -- sisanya tetap ditampilkan." : "";
+
+      this.cdRows = bulanan.data || [];
+      this.cdGrid = harian.error ? {} : (harian.data || {});
+      this.cdProd = produksi.error ? {} : (produksi.data || {});
+      this.cdSusunBaris();
+      this.cdSudahMuat = periode;
+      this.$nextTick(() => this.cdAturLengket());
+    },
+
+    // ---------- angka harian ----------
+    // PLAN DELV = OUT Delivery Lokal + OUT Delivery Export. Part yang
+    // tidak mengekspor tidak punya lapis export, jadi hasilnya lokal
+    // saja -- tidak perlu daftar part ekspor tersendiri di sini.
+    //
+    // Kosong tetap kosong: kalau DUA-DUANYA tidak ada angkanya, selnya
+    // dibiarkan kosong, bukan ditulis 0. Nol berarti "tidak ada kiriman
+    // hari itu", kosong berarti "belum diisi" -- dua hal yang beda.
+    cdPlan(fiid, d) {
+      const p = this.cdGrid[fiid];
+      if (!p) return null;
+      let jumlah = 0, ada = false;
+      for (const lapis of ["out_lokal", "out_export"]) {
+        const v = p[lapis] ? p[lapis][d] : undefined;
+        const n = Number(v);
+        if (v !== undefined && v !== null && Number.isFinite(n)) { jumlah += n; ada = true; }
+      }
+      return ada ? jumlah : null;
+    },
+    // ACT PROD = IN ( Produksi ), dicocokkan lewat PART NUMBER karena
+    // production_log tidak menyimpan FIID. Aturan kosong/nol-nya diambil
+    // dari berkas bersama, sama persis dengan DATA IN & OUT.
+    cdAct(partNumber, d) {
+      const pn = String(partNumber || "").trim();
+      const isi = this.cdProd[pn];
+      const v = isi ? isi[d] : undefined;
+      return sbNilaiIn(v, this.cdYear, this.cdMonth, d);
+    },
+    // Warna sel ACT PROD: hijau kalau melampaui rencana kirim, merah
+    // kalau kurang.
+    //
+    // Hanya diwarnai kalau DUA-DUANYA punya angka. Membandingkan dengan
+    // sel kosong tidak ada artinya -- kosong berarti "belum diisi",
+    // bukan nol, dan memberinya warna merah sama dengan menuduh.
+    // Angka yang sama persis juga dibiarkan polos: itu tepat sasaran,
+    // bukan kabar baik atau buruk.
+    cdKelasAct(b, d) {
+      if (b.lapisKunci !== "total") return "";
+      const rencana = this.cdPlan(b.fiid, d);
+      const nyata = this.cdAct(b.part_number, d);
+      if (rencana === null || nyata === null) return "";
+      if (nyata > rencana) return "cd-lebih";
+      if (nyata < rencana) return "cd-kurang";
+      return "";
+    },
+    cdSelTeks(b, d, jenis) {
+      const v = jenis === "p" ? this.cdPlan(b.fiid, d) : this.cdAct(b.part_number, d);
+      return v === null ? "" : v.toLocaleString("en-US");
+    },
+    // Total sebulan per part, di kolom paling kanan.
+    cdTotalBaris(b, jenis) {
+      let jumlah = 0, ada = false;
+      for (const d of this.cdDays) {
+        const v = jenis === "p" ? this.cdPlan(b.fiid, d) : this.cdAct(b.part_number, d);
+        if (v !== null) { jumlah += v; ada = true; }
+      }
+      return ada ? jumlah.toLocaleString("en-US") : "";
+    },
+    // Total semua part untuk satu hari, di baris paling bawah.
+    cdTotalKolom(d, jenis) {
+      let jumlah = 0, ada = false;
+      for (const r of this.cdRows) {
+        const v = jenis === "p" ? this.cdPlan(r.fiid, d) : this.cdAct(r.part_number, d);
+        if (v !== null) { jumlah += v; ada = true; }
+      }
+      return ada ? String(jumlah) : "";
+    },
+    cdTotalAkhir(jenis) {
+      let jumlah = 0, ada = false;
+      for (const r of this.cdRows) {
+        for (const d of this.cdDays) {
+          const v = jenis === "p" ? this.cdPlan(r.fiid, d) : this.cdAct(r.part_number, d);
+          if (v !== null) { jumlah += v; ada = true; }
+        }
+      }
+      return ada ? jumlah.toLocaleString("en-US") : "";
+    },
+
+    // ===== SUB GRAFIK: CONTROL STOCK WELDING EXHAUST =====
+    // Daftar partnya diambil dari forecast_part_bulanan bulan berjalan,
+    // diurutkan sesuai urutan di sheet -- jadi susunan kotaknya sama
+    // dengan tab Forecast Terbaru, bukan urutan karangan sendiri.
+    CSW_KOLOM: 2,          // dua kolom ke samping
+    // Urutan kotak ditentukan sendiri oleh user, BUKAN urutan di sheet
+    // Forecast. Dikunci lewat FIID, bukan part number -- FIID tidak pernah
+    // berubah, sedangkan penulisan part number sempat berpindah-pindah
+    // (73R10 vs 73R11). Dibaca baris demi baris: kiri, kanan, turun.
+    CSW_URUT: [
+      "D159",   "D160",     // 25051-0Y050      | 25051-0Y060
+      "D410",   "D411",     // 25051-BZ140-T    | 25051-BZ150-T
+      "D513",   "E2229",    // 25051-BZ260      | 25051-BZ110
+      "E2424",  "A014",     // 25051-BZ180      | 14110-73R10
+      "A015",   "163S",     // 14110-73R20      | 14110-74U00
+      "159S",   "E2184",    // 14110-74U50      | 25051-BZ060
+      "E2646",  "E1852",    // 25051-BZ140      | 25051-BZ010
+      "A008",   "FI003H",   // 14110-52P00      | 48505-0W010
+      "FI004H", "FI001H",   // 48506-0W010      | 42011-0W010
+      "FI002H",             // 42109-0W030
+    ],
+    CSW_BULAN_NAMA: ["JANUARI","FEBRUARI","MARET","APRIL","MEI","JUNI",
+                     "JULI","AGUSTUS","SEPTEMBER","OKTOBER","NOVEMBER","DESEMBER"],
+    cswRows: [],
+    cswData: {},           // { fiid: { lapis: { tanggal: qty } } }
+    cswLoading: false,
+    cswError: "",
+    // ===== SUB: CONTROL DELIVERY =====
+    // Kerangka dulu, angkanya menyusul. Daftar partnya diambil dari
+    // sumber yang sama dengan DATA IN & OUT (forecast_part_bulanan),
+    // supaya urutan dan isinya tidak bisa berbeda antar halaman.
+    //
+    // Tiap part dua baris: "Total" dan "Rata". Kolom keterangan di kiri
+    // (NO, LINE, FII ID, PART NO, FORECAST, WEEK, TOTAL, %) menyatu dua
+    // baris itu; yang terbelah cuma kolom Total/Rata ke kanan.
+    cdMonth: new Date().getMonth() + 1,
+    cdYear: new Date().getFullYear(),
+    cdRows: [],
+    cdBaris: [],           // daftar datar: satu baris = satu simpul
+    cdGrid: {},            // { fiid: { out_lokal|out_export: { tgl: qty } } }
+    cdProd: {},            // { part_number: { tgl: qty } }
+    cdLoading: false,
+    cdError: "",
+    cdSudahMuat: "",
+    CD_LAPIS: [
+      { kunci: "total", nama: "Total" },
+      { kunci: "rata", nama: "Rata" },
+    ],
+    CD_WEEK: ["I", "II", "III", "IV", "V"],
+
+    cswSudahMuat: "",      // periode yang terakhir berhasil dimuat
+    cswPeriodeKini: "",    // periode yang sedang ditampilkan (reaktif)
+    cswBulanPilih: "",     // "YYYY-MM" kalau user memilih sendiri
+    cswOtomatis: true,     // masih mengikuti bulan berjalan?
+    _cswTimer: null,
+
+    // Bulan berjalan, dihitung tiap dipanggil -- bukan disimpan sekali di
+    // awal. Dashboard ini biasa dibiarkan terbuka berhari-hari; kalau
+    // dikunci saat halaman dibuka, tanggal 1 bulan baru judulnya masih
+    // bulan lama sampai ada yang me-refresh.
+    // Bulan berjalan menurut jam komputer.
+    cswPeriodeHariIni() {
+      const t = new Date();
+      return localDateStr(new Date(t.getFullYear(), t.getMonth(), 1));
+    },
+    // Bulan yang sedang ditampilkan: pilihan user kalau ada, kalau tidak
+    // bulan berjalan.
+    cswPeriode() {
+      return this.cswBulanPilih ? this.cswBulanPilih + "-01" : this.cswPeriodeHariIni();
+    },
+    // Nilai untuk <input type="month">, bentuknya "YYYY-MM".
+    get cswBulanInput() {
+      return this.cswPeriode().slice(0, 7);
+    },
+    set cswBulanInput(v) {
+      if (!v) { this.cswBulanPilih = ""; this.cswOtomatis = true; }
+      else {
+        this.cswBulanPilih = v;
+        // Begitu user memilih sendiri, pemeriksa bulan berhenti memaksa
+        // kembali ke bulan berjalan -- kecuali dia memilih bulan berjalan.
+        this.cswOtomatis = (v === this.cswPeriodeHariIni().slice(0, 7));
+      }
+      this.cswMuat(true);
+    },
+    cswKeBulanIni() {
+      this.cswBulanPilih = "";
+      this.cswOtomatis = true;
+      this.cswMuat(true);
+    },
+    cswBulanIniAktif() {
+      return this.cswPeriode() === this.cswPeriodeHariIni();
+    },
+    // Dibaca dari state, bukan langsung dari new Date(). new Date() bukan
+    // nilai reaktif -- kalau dipakai langsung di tampilan, Alpine tidak
+    // punya alasan menggambar ulang dan judulnya tidak pernah berubah di
+    // layar yang dibiarkan menyala melewati pergantian bulan.
+    cswBulanLabel() {
+      const [th, bl] = (this.cswPeriodeKini || this.cswPeriode()).split("-").map(Number);
+      return this.CSW_BULAN_NAMA[bl - 1] + " " + th;
+    },
+    // Ditulis apa adanya seperti di database. Daftar yang dikirim user
+    // penulisannya tidak seragam (sebagian pakai spasi di sekitar tanda
+    // hubung, sebagian tidak), jadi lebih baik mengikuti satu sumber:
+    // kolom part_number itu sendiri.
+    cswJudulPart(pn) {
+      return String(pn || "").trim();
+    },
+    // Disusun mengikuti CSW_URUT. Part yang ada datanya tapi TIDAK ada di
+    // daftar urut ditaruh di belakang, bukan dibuang -- kalau suatu saat
+    // ada part baru di sheet, dia tetap muncul dan ketahuan, tidak hilang
+    // diam-diam.
+    get cswKartu() {
+      const peta = {};
+      this.cswRows.forEach((r) => { if (r.fiid) peta[r.fiid] = r; });
+      const hasil = [];
+      this.CSW_URUT.forEach((fiid) => { if (peta[fiid]) { hasil.push(peta[fiid]); delete peta[fiid]; } });
+      Object.keys(peta).forEach((k) => hasil.push(peta[k]));
+      return hasil.map((r, i) => ({
+        kunci: (r.fiid || "") + "-" + i,
+        fiid: r.fiid,
+        part_number: r.part_number,
+        judul: this.cswJudulPart(r.part_number || r.fiid),
+      }));
+    },
+    async cswMuat(paksa) {
+      const periode = this.cswPeriode();
+      if (!paksa && this.cswSudahMuat === periode) {
+        // Datanya masih di tangan, tapi KANVASNYA baru. Meninggalkan
+        // sub-tab ini membuang seluruh isinya (x-if), jadi grafik lama
+        // menunjuk kanvas yang sudah tidak ada dan kotaknya kosong
+        // melompong waktu kembali ke sini. Gambar ulang, jangan pulang
+        // begitu saja.
+        this.$nextTick(() => { this.cswAturLengket(); this.cswGambarSemua(); });
+        return;
+      }
+      this.cswLoading = true;
+      this.cswError = "";
+      const [th, bl] = periode.split("-").map(Number);
+      const akhir = CSW_TGL(th, bl, new Date(th, bl, 0).getDate());
+
+      // Tiga permintaan sekaligus. Lapis harian dan produksi diambil
+      // lewat assets/stock-balance.js -- berkas yang sama yang dipakai
+      // tabel DATA IN & OUT, supaya grafik dan tabel tidak bisa
+      // berselisih angka.
+      const [bulanan, harian, produksi, rencana] = await Promise.all([
+        supabaseClient.from("forecast_part_bulanan")
+          .select("fiid,part_number,end_stock,urutan")
+          .eq("periode", periode)
+          .order("urutan", { ascending: true }),
+        sbAmbilHarian(supabaseClient,
+          ["forecast", "stock_min", "std_stock", "out_lokal", "out_export"],
+          periode, akhir),
+        sbAmbilProduksi(supabaseClient, th, bl),
+        sbAmbilDeliveryPlan(supabaseClient, null, periode, akhir),
+      ]);
+      this.cswLoading = false;
+
+      if (bulanan.error) {
+        this.cswRows = []; this.cswData = {};
+        this.cswError = "Gagal memuat daftar part: " + bulanan.error.message;
+        return;
+      }
+      if (harian.error) {
+        this.cswRows = []; this.cswData = {};
+        this.cswError = "Gagal memuat angka harian: " + harian.error.message;
+        return;
+      }
+
+      const rows = bulanan.data || [];
+      const grid = harian.data || {};
+      // Produksi dicocokkan lewat PART NUMBER (production_log tidak
+      // menyimpan FIID), lalu ditempel ke lapis in_produksi.
+      const perPart = produksi.error ? {} : (produksi.data || {});
+      // Rencana kirim dikunci lewat FIID (kolom `uniq` di delivery_plan).
+      const perRencana = rencana.error ? {} : (rencana.data || {});
+      for (const r of rows) {
+        const part = grid[r.fiid] || (grid[r.fiid] = {});
+        const pn = String(r.part_number || "").trim();
+        if (perPart[pn]) part.in_produksi = { ...perPart[pn] };
+        if (perRencana[r.fiid]) part.delivery_plan = { ...perRencana[r.fiid] };
+        // Balance dihitung SESUDAH produksi tertempel, dan rencana kirim
+        // TIDAK ikut dihitung: yang mengurangi stok itu kiriman yang
+        // benar-benar terjadi, bukan yang baru direncanakan.
+        const bal = sbHitungBalance(r.end_stock, part, th, bl);
+        if (bal) part.balance = bal;
+      }
+      // Satu sumber gagal bukan alasan mengosongkan seluruh grafik: lapis
+      // lainnya tetap berguna. Tapi harus disebut, bukan didiamkan.
+      const rusak = [];
+      if (produksi.error) rusak.push("IN ( Produksi ): " + produksi.error.message);
+      if (rencana.error) rusak.push("Delivery Plan: " + rencana.error.message);
+      this.cswError = rusak.length
+        ? rusak.join(" | ") + " -- sisanya tetap digambar."
+        : "";
+
+      this.cswRows = rows;
+      this.cswData = grid;
+      this.cswSudahMuat = periode;
+      this.cswPeriodeKini = periode;
+      this.$nextTick(() => { this.cswAturLengket(); this.cswGambarSemua(); });
+    },
+
+    // ---- menggambar ----
+    // Satu grafik per part. Kanvasnya lahir dari x-for, jadi belum tentu
+    // sudah ada di DOM saat ini dipanggil: dicoba ulang beberapa frame,
+    // sama seperti renderPlanKapasitas.
+    cswGambarSemua(sisaCoba) {
+      const kartu = this.cswKartu;
+      if (!kartu.length) return;
+      const ada = document.getElementById("csw-c-" + kartu[0].kunci);
+      if (!ada) {
+        const sisa = sisaCoba === undefined ? 10 : sisaCoba;
+        if (sisa <= 0) return;
+        requestAnimationFrame(() => this.cswGambarSemua(sisa - 1));
+        return;
+      }
+      kartu.forEach((k) => this.cswGambarSatu(k));
+    },
+    cswBuangGrafik() {
+      Object.keys(CSW_CHARTS).forEach((id) => {
+        try { CSW_CHARTS[id].destroy(); } catch (e) { /* sudah hilang */ }
+      });
+      CSW_CHARTS = {};
+    },
+    cswGambarSatu(k) {
+      const canvas = document.getElementById("csw-c-" + k.kunci);
+      if (!canvas) return;
+      const [th, bl] = (this.cswPeriodeKini || this.cswPeriode()).split("-").map(Number);
+      const jumlahHari = new Date(th, bl, 0).getDate();
+      const hari = Array.from({ length: jumlahHari }, (_, i) => i + 1);
+      const p = (this.cswData && this.cswData[k.fiid]) || {};
+
+      // null, bukan 0: Chart.js memutus garis di null, jadi hari yang
+      // belum ada datanya tidak ditarik ke dasar seolah stoknya habis.
+      const ambil = (lapis) => hari.map((d) => {
+        const v = p[lapis] ? p[lapis][d] : undefined;
+        const n = Number(v);
+        return v === undefined || v === null || !Number.isFinite(n) ? null : n;
+      });
+
+      const gelap = document.documentElement.getAttribute("data-theme") === "dark";
+      const warnaTeks = gelap ? "#cbd5e1" : "#475569";
+      const warnaGaris = gelap ? "rgba(148,163,184,.18)" : "rgba(100,116,139,.15)";
+
+      const balance = ambil("balance");
+      // Label angka cuma di titik terakhir yang ada isinya -- tiga garis
+      // ambang ini biasanya datar sebulan penuh, 31 angka bertindihan
+      // tidak terbaca.
+      const akhirIsi = (arr) => {
+        for (let i = arr.length - 1; i >= 0; i--) if (arr[i] !== null) return i;
+        return -1;
+      };
+
+      const garisAmbang = (nama, lapis, warna) => {
+        const data = ambil(lapis);
+        const ujung = akhirIsi(data);
+        return {
+          type: "line", label: nama, data,
+          borderColor: warna, backgroundColor: warna,
+          borderWidth: 1.5, borderDash: [5, 3], pointRadius: 0,
+          spanGaps: true, tension: 0, yAxisID: "y",
+          // Nama tumpukan sendiri: sumbu Y bertumpuk untuk batang, dan
+          // tanpa ini ketiga garis ambang ikut dijumlahkan satu sama lain.
+          stack: "garis-" + lapis,
+          datalabels: {
+            align: "top", anchor: "end", color: warna,
+            font: { size: 8, weight: "600" },
+            formatter: (v, c) => (c.dataIndex === ujung && v !== null ? CSW_ANGKA(v) : ""),
+          },
+        };
+      };
+
+      const cfg = {
+        type: "bar",
+        data: {
+          labels: hari,
+          datasets: [
+            // Batang OUT bertumpuk: lokal + ekspor = total kirim hari itu.
+            { type: "bar", label: "OUT Lokal", data: ambil("out_lokal"),
+              backgroundColor: "#86EFAC", borderWidth: 0, stack: "out",
+              yAxisID: "y", order: 3,
+              datalabels: CSW_LABEL_BATANG("#14532D") },
+            { type: "bar", label: "OUT Export", data: ambil("out_export"),
+              backgroundColor: "#CA8A04", borderWidth: 0, stack: "out",
+              yAxisID: "y", order: 3,
+              datalabels: CSW_LABEL_BATANG("#FFFFFF") },
+            // IN di sumbu KANAN: jumlah produksi sering jauh lebih besar
+            // daripada angka stok, kalau disatukan garis-garisnya gepeng.
+            { type: "bar", label: "IN Produksi", data: ambil("in_produksi"),
+              backgroundColor: gelap ? "rgba(148,163,184,.45)" : "rgba(148,163,184,.55)",
+              borderWidth: 0, stack: "in", yAxisID: "y1", order: 4,
+              datalabels: CSW_LABEL_BATANG(gelap ? "#E2E8F0" : "#334155") },
+            { type: "line", label: "Balance", data: balance,
+              borderColor: "#2563EB", backgroundColor: "#2563EB",
+              borderWidth: 2, borderDash: [6, 3], pointRadius: 2,
+              spanGaps: false, tension: 0, yAxisID: "y", order: 1,
+              stack: "garis-balance",
+              datalabels: {
+                // SEMUA hari diberi angka, dan SELALU di ATAS titiknya.
+                //
+                // 31 angka di kotak selebar setengah layar tidak muat
+                // berjajar. Huruf dikecilkan, pemisah ribuan dibuang
+                // ("2360" bukan "2,360"), dan tingginya ditata oleh
+                // CSW_SUSUN_LABEL: tiap angka dicarikan baris kosong
+                // paling bawah di atas titiknya.
+                display: true,
+                align: "top",
+                anchor: "end",
+                clamp: false,
+                _tataSendiri: true,          // ikut penata anti-tumpuk
+                offset: CSW_JARAK,
+                color: "#2563EB",
+                font: CSW_FONT_GARIS,
+                formatter: (v) => (v === null ? "" : String(Math.round(v))),
+              } },
+            // Rencana kirim: garis merah muda. Ini RENCANA, bukan kiriman
+            // yang terjadi -- karena itu tidak ikut mengurangi Balance.
+            { type: "line", label: "Delivery Plan", data: ambil("delivery_plan"),
+              borderColor: "#EC4899", backgroundColor: "#EC4899",
+              borderWidth: 1.5, pointRadius: 2, pointStyle: "rectRot",
+              spanGaps: true, tension: 0, yAxisID: "y", order: 2,
+              stack: "garis-rencana",
+              datalabels: {
+                // Sama dengan Balance: semua berangka dan selalu di
+                // atas. Dua seri ini ditata bersama oleh CSW_SUSUN_LABEL,
+                // jadi waktu garis pink dan biru berpapasan angkanya
+                // saling mengalah ke atas, bukan saling menimpa.
+                display: true,
+                align: "top",
+                anchor: "end",
+                clamp: false,
+                _tataSendiri: true,          // ikut penata anti-tumpuk
+                offset: CSW_JARAK,
+                color: "#EC4899",
+                font: CSW_FONT_GARIS,
+                formatter: (v) => (v === null ? "" : String(Math.round(v))),
+              } },
+            garisAmbang("Daily Forecast", "forecast", "#DC2626"),
+            garisAmbang("Stock Min", "stock_min", "#EAB308"),
+            garisAmbang("Std Stock", "std_stock", "#16A34A"),
+          ],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          animation: false,
+          // Batang dibuat selebar mungkin dalam jatah harinya. Dengan
+          // nilai bawaan (0,8 x 0,9) batang di layar 1366px tinggal ~7px
+          // dan angkanya tidak muat sama sekali.
+          categoryPercentage: 0.98,
+          barPercentage: 0.97,
+          // Label yang bertabrakan didorong ke atas, jadi perlu ruang
+          // kosong di atas plot. 46px = empat baris label 7px.
+          layout: { padding: { top: 46, right: 4, left: 4, bottom: 4 } },
+          // Satu titik saja, bukan seluruh seri di hari itu. Daftar
+          // delapan baris yang muncul tiap kali kursor lewat lebih
+          // mengganggu daripada menolong.
+          interaction: { mode: "nearest", intersect: true },
+          scales: {
+            x: {
+              stacked: true,
+              grid: { display: false },
+              ticks: { color: warnaTeks, font: { size: 8 }, maxRotation: 0, autoSkip: false },
+            },
+            // stacked WAJIB true, kalau tidak batang OUT Export cuma
+            // menimpa OUT Lokal dengan dasar yang sama, bukan berdiri di
+            // atasnya -- dan jumlah kirim sehari jadi salah terbaca.
+            // Garis tidak ikut menumpuk karena tiap garis diberi nama
+            // tumpukan sendiri-sendiri (lihat stack di tiap dataset).
+            y: {
+              stacked: true, position: "left", beginAtZero: true,
+              grid: { color: warnaGaris },
+              ticks: { color: warnaTeks, font: { size: 8 }, maxTicksLimit: 5 },
+            },
+            y1: {
+              stacked: true, position: "right", beginAtZero: true,
+              grid: { display: false },
+              ticks: { color: warnaTeks, font: { size: 8 }, maxTicksLimit: 5 },
+            },
+          },
+          plugins: {
+            legend: {
+              display: true, position: "bottom",
+              labels: {
+                color: warnaTeks, boxWidth: 8, boxHeight: 8,
+                font: { size: 8 }, padding: 6, usePointStyle: true,
+              },
+            },
+            tooltip: {
+              callbacks: {
+                title: (it) => "Tanggal " + it[0].label,
+                label: (c) => c.dataset.label + ": " +
+                  (c.parsed.y === null ? "-" : CSW_ANGKA(c.parsed.y)),
+              },
+            },
+            datalabels: { display: true, clamp: true, clip: false },
+          },
+        },
+        plugins: typeof ChartDataLabels !== "undefined"
+          ? [CSW_PLUGIN_LABEL, ChartDataLabels]
+          : [CSW_PLUGIN_LABEL],
+      };
+
+      const id = k.kunci;
+      if (CSW_CHARTS[id]) {
+        try { CSW_CHARTS[id].destroy(); } catch (e) { /* sudah hilang */ }
+      }
+      const grafik = new Chart(canvas, cfg);
+      CSW_CHARTS[id] = grafik;
+      // Gambar kedua, langsung. Plugin datalabels menghitung dan menyimpan
+      // modelnya di afterUpdate miliknya sendiri, jadi pada gambar PERTAMA
+      // dia bertanya "angka ini muat di batangnya?" sebelum peta ukurannya
+      // sempat dibuat -- jawabannya selalu tidak, dan angka di batang baru
+      // muncul kalau ada yang memicu gambar ulang (ganti bulan, resize).
+      // Sekarang peta dibuat lebih dulu, lalu modelnya disusun ulang.
+      CSW_SUSUN_LABEL(grafik);
+      grafik.update("none");
+    },
+
+    // Layar produksi dibiarkan menyala berhari-hari, dan jam di header itu
+    // komponen terpisah -- detiknya berdetak tanpa menggerakkan isi
+    // dashboard. Tanpa pemeriksa ini, tanggal 1 bulan baru judul dan
+    // daftar partnya masih bulan lama sampai ada yang me-refresh.
+    // Lima menit sekali sudah cukup: yang dikejar pergantian bulan, bukan
+    // pergantian detik.
+    cswMulaiPantau() {
+      if (this._cswTimer) return;
+      this._cswTimer = setInterval(() => {
+        if (this.activeTab !== "plan_harian" || this.planSub !== "grafik") return;
+        // Jangan menyeret balik kalau user sedang sengaja melihat bulan lain.
+        if (!this.cswOtomatis) return;
+        if (this.cswPeriodeHariIni() !== this.cswSudahMuat) this.cswMuat(true);
+      }, 300000);
+    },
+    // Mengukur tinggi tiap lapis kepala yang menempel, lalu memasangnya
+    // sebagai variabel CSS. Diukur, bukan ditulis mati: di layar sempit
+    // tombol tab terlipat ke baris kedua dan tingginya berubah -- angka
+    // mati akan membuat lapis di bawahnya menyelinap atau menganga.
+    cswAturLengket() {
+      requestAnimationFrame(() => {
+        const main = document.querySelector("main.main");
+        if (!main) return;
+        const t = (sel) => {
+          const el = main.querySelector(sel);
+          return el ? Math.round(el.getBoundingClientRect().height) : 0;
+        };
+        const h1 = t(".dash-topbar");
+        const h2 = t(".dash-subtab-nav");
+        const h3 = t(".plan-subtabs");
+        const h4 = t(".csw-head");
+        main.style.setProperty("--dx-t1", h1 + "px");
+        main.style.setProperty("--dx-t2", (h1 + h2) + "px");
+        main.style.setProperty("--dx-t3", (h1 + h2 + h3) + "px");
+
+        // Tinggi kotak dihitung dari POSISI AWAL grid di halaman, bukan
+        // dari tinggi tumpukan bilah menempel. Dua angka itu beda: saat
+        // belum digulir, grid mulai lebih bawah karena ada jarak antar
+        // bagian. Kalau yang dipakai angka tumpukan (lebih kecil), baris
+        // kedua terpotong di layar penuh sebelum digulir -- garis bawah
+        // grafik kedua tidak kelihatan.
+        const grid = main.querySelector(".csw-grid");
+        const atasGrid = grid
+          ? Math.round(grid.getBoundingClientRect().top + window.scrollY)
+          : (h1 + h2 + h3 + h4);
+        main.style.setProperty("--dx-stack", Math.max(atasGrid, h1 + h2 + h3 + h4) + "px");
+      });
+    },
+    cswBerhentiPantau() {
+      // Keluar dari sub-tab grafik: kanvasnya ikut dibuang oleh x-if,
+      // jadi instance Chart-nya dilepas juga. Kalau dibiarkan, tiap kali
+      // bolak-balik lahir 19 grafik baru sementara yang lama masih
+      // memegang kanvas yang sudah tidak ada.
+      this.cswBuangGrafik();
+      if (!this._cswTimer) return;
+      clearInterval(this._cswTimer);
+      this._cswTimer = null;
+    },
+    planSubNama() {
+      const s = PLAN_SUBS.find((x) => x.kunci === this.planSub);
+      return s ? s.nama : "";
+    },
     planTanggal: localDateStr(new Date()), // tanggal lokal WIB, bukan UTC
     planRows: [],
     planBacklogRows: [],
@@ -6574,9 +7521,19 @@ function dashboardExhaust() {
     // Grafik = TUMPUKAN QTY PER PART NUMBER di tiap line (pcs), bukan lagi
     // satu batang total per line dan bukan persen. Jadi sekali lihat
     // ketahuan line mana yang paling penuh DAN part apa saja isinya.
-    renderPlanKapasitas() {
+    renderPlanKapasitas(sisaCoba) {
       const canvas = document.getElementById("dxPlanKapasitas");
-      if (!canvas || typeof Chart === "undefined") return;
+      // Canvas-nya sekarang bersarang DUA lapis template x-if (tab
+      // plan_harian -> sub Data Plan Result). Alpine membuat lapis kedua
+      // pada putaran render berikutnya, jadi satu $nextTick kadang belum
+      // cukup -- canvasnya belum ada dan grafiknya diam-diam tidak
+      // tergambar. Kalau belum ketemu, coba lagi beberapa frame.
+      if (!canvas) {
+        const sisa = sisaCoba === undefined ? 10 : sisaCoba;
+        if (sisa > 0) requestAnimationFrame(() => this.renderPlanKapasitas(sisa - 1));
+        return;
+      }
+      if (typeof Chart === "undefined") return;
       if (this.planKapasitasChart) this.planKapasitasChart.destroy();
       this.planKapasitasChart = null;
       // Grafik tetap digambar walau semua angkanya 0, supaya nama line

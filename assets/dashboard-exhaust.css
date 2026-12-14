@@ -1092,3 +1092,313 @@ table.qc-detail-table tbody tr.dxy-row-clickable:hover { background: rgba(37,99,
    menyesuaikan ukuran). Dipotong di sini supaya tidak pernah mendorong isi
    kolom keluar layar. */
 .dxy-satu-layar .dxy-chart-box { overflow: hidden; }
+
+/* ===== Plan Harian: sub-tab (Data Plan Result / Grafik / Control Delivery)
+   Bentuknya pil kecil, bukan tombol besar seperti tab atas -- supaya
+   jelas ini tingkat kedua. ===== */
+.plan-subtabs {
+  display: flex; gap: 7px; flex-wrap: wrap;
+  /* Bilah ini sekarang paling atas di dalam kartu -- judul "Rencana
+     Produksi Harian" ada DI BAWAHNYA, di dalam sub Data Plan Result. */
+  margin: 0 0 16px; padding-bottom: 12px;
+  border-bottom: 1px solid var(--dxy-border, #E5E7EB);
+}
+.plan-subtab {
+  padding: 6px 14px; font-family: inherit; font-size: 0.75rem; font-weight: 700;
+  cursor: pointer; color: #6B7280; background: #F3F4F6;
+  border: 1px solid var(--dxy-border, #E5E7EB); border-radius: 999px;
+  transition: background 0.12s, color 0.12s;
+}
+.plan-subtab:hover { color: #111827; background: #E5E7EB; }
+.plan-subtab-aktif, .plan-subtab-aktif:hover {
+  color: #fff; background: var(--dxy-blue, #2563EB); border-color: var(--dxy-blue, #2563EB);
+}
+/* Pembungkus isi sub Data Plan Result. display:contents supaya tidak
+   menambah kotak baru -- tata letak lama tidak bergeser sedikit pun. */
+.plan-sub-isi { display: contents; }
+
+/* Panel "Coming soon". Dibuat terlihat sengaja, bukan halaman kosong
+   yang bikin orang mengira aplikasinya rusak. */
+.plan-soon {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; min-height: 320px; padding: 48px 24px; text-align: center;
+  border: 1px dashed var(--dxy-border, #E5E7EB); border-radius: 14px;
+  background: #FAFBFD;
+}
+.plan-soon-ikon { font-size: 2rem; line-height: 1; color: #CBD5E1; }
+.plan-soon-judul { font-size: 0.9375rem; font-weight: 800; color: #475569; }
+.plan-soon-teks {
+  font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.12em;
+  text-transform: uppercase; color: #94A3B8;
+}
+
+/* ===== Sub Grafik: CONTROL STOCK WELDING EXHAUST ===== */
+.csw { padding: 4px 0 8px; }
+/* Judul tetap di TENGAH halaman walau ada pemilih bulan di kanan:
+   pemilihnya ditumpuk di atas, bukan didorong lewat flex -- kalau pakai
+   flex, judulnya ikut bergeser ke kiri. */
+/* Menempel di atas saat digulir, supaya judul dan pemilih bulan tetap
+   terlihat walau sudah turun ke kotak ke-15. Latarnya wajib diisi --
+   kalau tembus pandang, grafik yang lewat di belakangnya akan terbaca
+   menumpuk dengan judul. */
+.csw-head {
+  position: sticky; top: var(--dx-t3, 0px); z-index: 30;
+  /* Dipadatkan: tinggi baris ini langsung mengurangi tinggi grafik. */
+  margin-bottom: 10px; padding: 5px 0 6px;
+  background: var(--dxy-bg, #F5F7FB);
+  border-bottom: 1px solid var(--dxy-border, #E5E7EB);
+  box-shadow: 0 6px 10px -8px rgba(15, 23, 42, 0.35);
+}
+
+/* ---- Tumpukan kepala yang menempel, khusus sub Grafik ----
+   Tiap lapis menempel tepat di bawah lapis di atasnya. Angka top-nya
+   diukur di JS (cswAturLengket) dan dipasang sebagai --dx-t1..t3, bukan
+   ditulis mati -- tinggi kepala berubah kalau tombol tabnya terlipat ke
+   baris kedua di layar sempit. */
+.dx-lengket .dash-topbar {
+  position: sticky; top: 0; z-index: 60;
+  background: var(--dxy-bg, #F5F7FB);
+}
+.dx-lengket .dash-subtab-nav {
+  position: sticky; top: var(--dx-t1, 0px); z-index: 55;
+  padding: 6px 0; background: var(--dxy-bg, #F5F7FB);
+}
+.dx-lengket .plan-subtabs {
+  position: sticky; top: var(--dx-t2, 0px); z-index: 50;
+  margin-bottom: 10px; padding: 8px 0 9px;
+  background: var(--dxy-bg, #F5F7FB);
+  border-bottom: 0;
+}
+/* Kartu .dxy berlatar #F5F7FB, sedangkan latar halaman PUTIH. Batas
+   kedua warna itulah garis abu-abu memanjang di bawah deretan tab, dan
+   sudut membulat 20px-nya yang terlihat seperti garis terputus di dekat
+   jam. Begitu digulir, bilah menempel kebetulan menutupinya -- itu
+   sebabnya garisnya seolah hilang sendiri.
+   Penyelesaiannya: warna kartu dinaikkan ke SELURUH area isi, dan sudut
+   membulatnya dihilangkan. Hasilnya satu bidang warna dari atas sampai
+   bawah -- tidak ada batas yang bisa terlihat di posisi gulir mana pun. */
+/* position+z-index membuat area isi jadi "wadah tumpukan" sendiri:
+   z-index 50-60 pada bilah yang menempel hanya berlaku DI DALAM sini,
+   tidak lagi diadu dengan sidebar (z-index 1) yang ada di luar. Tanpa
+   ini, sidebar yang mengembang saat disentuh tertimpa bilah tersebut.
+   Nilainya 0, jadi seluruh area isi tetap di bawah sidebar. */
+.dx-lengket {
+  position: relative; z-index: 0;
+  background: #F5F7FB;
+}
+[data-theme="dark"] .dx-lengket { background: #0f172a; }
+.dx-lengket .plan-tab.dxy {
+  border-radius: 0;
+  padding-top: 0;
+}
+.csw-judul {
+  margin: 0; text-align: center;
+  font-size: 20px; font-weight: 800; color: #000;
+  text-transform: uppercase; letter-spacing: 0.01em;
+}
+.csw-pilih {
+  position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+  display: flex; align-items: center; gap: 8px;
+}
+.csw-bulan {
+  font-family: inherit; font-size: 0.8125rem; font-weight: 700; color: #111827;
+  padding: 5px 9px; border: 1px solid #000; border-radius: 7px; background: #fff;
+}
+.csw-kini {
+  font-family: inherit; font-size: 0.6875rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.04em; cursor: pointer;
+  padding: 6px 11px; border: 1px solid #000; border-radius: 7px;
+  background: #fff; color: #111827;
+}
+.csw-kini:hover { background: #F3F4F6; }
+@media (max-width: 900px) {
+  .csw-head { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .csw-pilih { position: static; transform: none; }
+}
+.csw-kosong { margin: 28px 0; text-align: center; font-size: 0.8125rem; color: #6B7280; }
+
+/* Dua kolom ke samping, DENGAN jarak di tengah -- kiri dan kanan adalah
+   dua kotak terpisah, bukan satu tabel menyambung. Di layar sempit turun
+   jadi satu kolom supaya grafiknya tidak gepeng sampai tidak terbaca. */
+.csw-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px; row-gap: 0;
+}
+@media (max-width: 900px) { .csw-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Tiap kotak punya garis hitamnya sendiri. Baris berikutnya ditarik naik
+   1px supaya garis bawah dan garis atas tidak menumpuk jadi dobel. */
+.csw-sel {
+  display: flex; flex-direction: column; min-width: 0;
+  border: 1px solid #000;
+}
+.csw-grid > .csw-sel:nth-child(n + 3) { margin-top: -1px; }
+@media (max-width: 900px) { .csw-grid > .csw-sel:nth-child(n + 2) { margin-top: -1px; } }
+
+/* Judul part: tebal, hitam, 16px. */
+.csw-sel-judul {
+  margin: 0; padding: 9px 10px; text-align: center;
+  font-size: 16px; font-weight: 700; color: #000;
+  background: #fff; border-bottom: 1px solid #000;
+}
+
+/* DUA baris muat dalam satu layar, jadi yang terlihat sekali pandang
+   EMPAT grafik: dua ke samping, dua ke bawah. Tingginya mengikuti tinggi
+   jendela -- bukan angka mati -- supaya di layar ukuran apa pun tetap
+   empat. 206px itu jatah untuk header halaman, bilah sub-tab, dan judul;
+   42px untuk judul tiap kotak. */
+/* Dua baris muat dalam satu layar -> empat grafik sekali pandang.
+   Yang dikurangi sekarang tinggi SELURUH tumpukan kepala yang menempel
+   (--dx-stack, diukur di JS), bukan angka tebakan. 42px untuk judul tiap
+   kotak, 10px kelonggaran. */
+.csw-plot {
+  position: relative;
+  height: calc((100vh - var(--dx-stack, 206px) - 10px) / 2 - 42px);
+  min-height: 190px; background: #fff; padding: 4px 6px 2px;
+}
+/* Kanvas Chart.js harus diberi induk ber-posisi dan ukuran pasti,
+   kalau tidak responsive-nya tumbuh tiap kali digambar ulang. */
+.csw-plot > canvas { position: absolute; inset: 4px 6px 2px; }
+[data-theme="dark"] .csw-plot { background: #0f172a; }
+.csw-plot-teks {
+  font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.1em;
+  text-transform: uppercase; color: #CBD5E1;
+}
+
+/* ===== SUB: CONTROL DELIVERY =====================================
+   78 kolom untuk bulan 31 hari, jadi tabel ini memang harus digulir
+   ke samping -- beda dengan DATA IN & OUT yang muat sekali layar.
+   Empat kolom keterangan di kiri dibuat lengket supaya waktu digulir
+   masih kelihatan barisnya milik part yang mana. */
+.cd { padding: 4px 0 10px; }
+.cd-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; padding: 2px 0 8px; flex-wrap: wrap;
+}
+.cd-judul { margin: 0; font-size: 1rem; font-weight: 800; letter-spacing: .02em; }
+.cd-pilih { display: flex; align-items: center; gap: 8px; }
+
+.cd-wrap {
+  overflow: auto; max-height: calc(100vh - var(--dx-stack, 240px));
+  border: 1px solid var(--border); border-radius: 8px; background: var(--card, #fff);
+}
+.cd-table {
+  border-collapse: separate; border-spacing: 0;
+  font-size: 0.6875rem; white-space: nowrap;
+  /* Dua ketebalan garis: yang halus untuk antar sel, yang tegas hanya
+     untuk batas kelompok. Memakai satu warna untuk semuanya membuat
+     tabel 78 kolom terlihat seperti jaring kawat. */
+  --cd-garis: rgba(100, 116, 139, .16);
+  --cd-garis-tegas: rgba(100, 116, 139, .42);
+}
+[data-theme="dark"] .cd-table {
+  --cd-garis: rgba(148, 163, 184, .16);
+  --cd-garis-tegas: rgba(148, 163, 184, .38);
+}
+.cd-table th, .cd-table td {
+  border-right: 1px solid var(--cd-garis); border-bottom: 1px solid var(--cd-garis);
+  padding: 3px 4px; text-align: center; background: var(--card, #fff);
+}
+/* Garis tegas memisahkan pasangan Plan Delv / Act Prod -- jadi mata
+   langsung melihat "satu tanggal", bukan 62 kolom seragam. */
+.cd-table th.cd-grup, .cd-table .cd-hari-akhir { border-right: 1px solid var(--cd-garis-tegas); }
+.cd-table thead th {
+  position: sticky; z-index: 3; font-weight: 700;
+  background: var(--panel-head, #F1F5F9);
+}
+.cd-table thead tr:first-child th { top: 0; }
+/* Baris kedua dipaku tepat di bawah baris pertama. Tingginya DIUKUR
+   (cdAturLengket) dan ditaruh di --cd-h1, bukan ditulis angka tetap:
+   pernah dipaku 22px padahal barisnya 18px, dan pita 4px di antaranya
+   jadi lubang -- isi tabel kelihatan lewat di situ waktu digulir. */
+.cd-table thead tr:nth-child(2) th { top: var(--cd-h1, 18px); }
+[data-theme="dark"] .cd-table thead th { background: #1e293b; }
+
+/* Empat kolom kiri tetap terlihat saat digulir ke samping. Posisi
+   left-nya dijumlah dari lebar kolom sebelumnya, jadi lebar di bawah
+   ini dan angka left harus selalu cocok. */
+.cd-table .cd-l1 { position: sticky; left: 0;     width: 34px;  min-width: 34px;  z-index: 2; }
+.cd-table .cd-l2 { position: sticky; left: 34px;  width: 52px;  min-width: 52px;  z-index: 2; }
+.cd-table .cd-l3 { position: sticky; left: 86px;  width: 56px;  min-width: 56px;  z-index: 2; }
+.cd-table .cd-l4 {
+  position: sticky; left: 142px; width: 112px; min-width: 112px; z-index: 2;
+  text-align: left; border-right: 1px solid var(--cd-garis-tegas);
+}
+.cd-table thead .cd-l1, .cd-table thead .cd-l2,
+.cd-table thead .cd-l3, .cd-table thead .cd-l4 { z-index: 4; }
+
+.cd-table .cd-grup { font-size: 0.625rem; }
+.cd-table .cd-sub  { font-size: 0.5625rem; font-weight: 600; }
+.cd-table .cd-sub-hari { width: 34px; min-width: 34px; }
+.cd-table .cd-lapis {
+  width: 40px; min-width: 40px; font-size: 0.5625rem;
+  text-align: right; color: var(--muted, #64748B);
+  border-right: 1px solid var(--cd-garis-tegas);
+}
+.cd-table .cd-sel  { width: 34px; min-width: 34px; height: 20px; }
+.cd-table .cd-tot  { width: 48px; min-width: 48px; font-weight: 700; }
+.cd-table .cd-pst  { width: 38px; min-width: 38px; }
+.cd-table .cd-tgl  { width: 68px; min-width: 68px; }
+
+/* Sabtu-Minggu diredupkan. Warnanya BEDA antara badan dan header:
+   di badan latarnya putih jadi abu muda terbaca "redup", tapi di header
+   latarnya sudah abu -- abu muda yang sama justru lebih TERANG dari
+   sekitarnya dan terlihat seperti kolom putih yang bolong. */
+.cd-table tbody .cd-libur { background: #F6F8FB; color: #94A3B8; }
+.cd-table thead .cd-libur { background: #E2E8F0; color: #64748B; }
+[data-theme="dark"] .cd-table tbody .cd-libur { background: #172033; color: #64748B; }
+[data-theme="dark"] .cd-table thead .cd-libur { background: #16233a; color: #64748B; }
+
+/* Kolom TOTAL paling kanan dibedakan supaya tidak terbaca sebagai
+   tanggal ke-32. */
+.cd-table .cd-akhir {
+  background: #EFF6FF; border-left: 1px solid var(--cd-garis-tegas); font-weight: 700;
+}
+[data-theme="dark"] .cd-table .cd-akhir { background: #15233b; }
+.cd-table thead .cd-akhir { background: #DBEAFE; }
+[data-theme="dark"] .cd-table thead .cd-akhir { background: #1e3a5f; }
+
+/* Garis pemisah antar part: baris "Total" memulai part baru. */
+.cd-table tbody tr.cd-awal > td { border-top: 1px solid var(--cd-garis-tegas); }
+.cd-table tbody tr.cd-jumlah > td {
+  position: sticky; bottom: 0; z-index: 2;
+  border-top: 1px solid var(--cd-garis-tegas); font-weight: 700;
+  background: var(--panel-head, #F1F5F9);
+}
+[data-theme="dark"] .cd-table tbody tr.cd-jumlah > td { background: #1e293b; }
+.cd-table tbody tr.cd-jumlah > td.cd-l1,
+.cd-table tbody tr.cd-jumlah > td.cd-l2,
+.cd-table tbody tr.cd-jumlah > td.cd-l3,
+.cd-table tbody tr.cd-jumlah > td.cd-l4 { z-index: 3; }
+
+/* Garis antara baris "Total" dan "Rata" dibuat paling samar: keduanya
+   satu part, bukan dua baris yang berdiri sendiri. */
+.cd-table tbody tr:not(.cd-awal):not(.cd-jumlah) > td { border-bottom-color: rgba(100,116,139,.08); }
+[data-theme="dark"] .cd-table tbody tr:not(.cd-awal):not(.cd-jumlah) > td {
+  border-bottom-color: rgba(148,163,184,.08);
+}
+
+/* Sel berisi angka: rata kanan dan monospace, supaya digit ribuan
+   sejajar antar baris dan mudah dibandingkan sekilas. */
+.cd-table .cd-angka {
+  text-align: right; padding-right: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.625rem;
+}
+
+/* ACT PROD dibanding PLAN DELV: hijau kalau melampaui, merah kalau
+   kurang. Ditulis SESUDAH aturan .cd-libur supaya warna ini tetap
+   menang di kolom Sabtu-Minggu -- di situlah selisih justru paling
+   perlu terlihat. */
+.cd-table tbody td.cd-sel.cd-lebih {
+  background: #DCFCE7; color: #15803D; font-weight: 700;
+}
+.cd-table tbody td.cd-sel.cd-kurang {
+  background: #FEE2E2; color: #B91C1C; font-weight: 700;
+}
+[data-theme="dark"] .cd-table tbody td.cd-sel.cd-lebih {
+  background: #14341f; color: #4ADE80;
+}
+[data-theme="dark"] .cd-table tbody td.cd-sel.cd-kurang {
+  background: #3b1619; color: #F87171;
+}
