@@ -240,6 +240,86 @@
     font-size: 0.6875rem; font-weight: 700; text-align: left;
     border-right: 2px solid var(--border); }
   .fc-table thead .fc-lapis-judul { font-size: 0.625rem; color: var(--muted); }
+
+  /* ---- DATA IN & OUT: lebar kolom ----
+     Tabel dibuat PAS LEBAR LAYAR, tidak ada geser ke samping.
+     table-layout:fixed butuh lebar yang dipatok untuk SETIAP kolom
+     keterangan -- kalau ada yang dibiarkan "auto", dia ikut berebut
+     ruang dengan kolom tanggal dan tulisannya terpotong. Sisa ruang
+     setelah kolom-kolom ini dibagi rata ke 31 kolom tanggal.
+     Semua aturan dikurung "#csk-panel" -- tab Forecast memakai kelas
+     yang sama persis dan tidak boleh ikut berubah. */
+  #csk-panel .pv-table { width: 100%; min-width: 0; table-layout: fixed; }
+  #csk-panel .fc-wrap { overflow-x: hidden; }
+
+  #csk-panel .pv-table .pv-sticky-1 { min-width: 0; width: 60px; padding: 6px 4px; font-size: 0.6875rem; }
+  /* 96px = pas untuk part terpanjang ("25051-BZ140-T") pada ukuran huruf
+     ini. overflow:hidden jadi pengaman: dengan table-layout:fixed, teks
+     yang kepanjangan TIDAK melebarkan kolom -- dia meluber menimpa kolom
+     sebelahnya, dan itu yang sempat terjadi. */
+  #csk-panel .pv-table .pv-sticky-2 {
+    left: 60px; min-width: 0; width: 96px; padding: 6px 5px;
+    font-size: 0.6875rem; overflow: hidden; text-overflow: ellipsis;
+  }
+  #csk-panel .fc-table .fc-info { min-width: 0; width: 50px; padding: 4px 3px; font-size: 0.625rem; }
+  #csk-panel .fc-table .fc-info-akhir { width: 54px; }
+  #csk-panel .fc-table .csk-spq { width: 30px; padding: 4px 2px; }
+  /* JENIS: tulisannya paling panjang ("OUT ( Delivery Lokal )"), jadi
+     lebarnya dipatok cukup supaya tetap satu baris dan tidak terpotong. */
+  #csk-panel .fc-table .fc-lapis { min-width: 0; width: 118px; padding: 4px 6px; font-size: 0.5625rem; }
+  #csk-panel .fc-table .pv-total { min-width: 0; width: 48px; padding: 4px 4px; font-size: 0.625rem; }
+  /* Kolom tanggal: sisa ruang dibagi rata. Rata tengah supaya angka
+     pendek tetap enak dibaca waktu kolomnya menyempit di layar kecil. */
+  #csk-panel .fc-table thead th.csk-tgl,
+  #csk-panel .fc-table td.fc-sel {
+    min-width: 0; width: auto; padding: 4px 1px; font-size: 0.625rem;
+    text-align: center; overflow: hidden;
+  }
+  /* DELIVERY LOKAL & EXPORT: kolom keterangannya cuma tiga (FIID, PART NO,
+     MODEL), jadi kolom tanggalnya kebagian ruang lebih lega daripada di
+     DATA IN & OUT. Dikurung "#dlv-panel" supaya tabel lain tidak ikut. */
+  #dlv-panel .pv-table { width: 100%; min-width: 0; table-layout: fixed; }
+  #dlv-panel .fc-wrap { overflow-x: hidden; }
+  /* 66px = muat untuk kode terpanjang ("E2229-87") pada ukuran huruf ini. */
+  #dlv-panel .pv-table .pv-sticky-1 { min-width: 0; width: 66px; padding: 6px 4px; font-size: 0.625rem; }
+  #dlv-panel .pv-table .pv-sticky-2 {
+    left: 66px; min-width: 0; width: 100px; padding: 6px 5px;
+    font-size: 0.6875rem; overflow: hidden; text-overflow: ellipsis;
+  }
+  #dlv-panel .fc-table .fc-info { min-width: 0; width: 58px; padding: 4px 3px; font-size: 0.625rem;
+    overflow: hidden; text-overflow: ellipsis; }
+  #dlv-panel .fc-table .fc-lapis { min-width: 0; width: 120px; padding: 4px 6px; font-size: 0.5625rem; }
+  #dlv-panel .fc-table .pv-total { min-width: 0; width: 52px; padding: 4px 4px; font-size: 0.625rem; }
+  #dlv-panel .fc-table thead th.csk-tgl,
+  #dlv-panel .fc-table td.fc-sel {
+    min-width: 0; width: auto; padding: 4px 1px; font-size: 0.625rem;
+    text-align: center; overflow: hidden;
+  }
+  /* Baris jumlah per hari: menempel di dasar tabel waktu digulir. */
+  #dlv-panel .fc-table tr.dlv-jumlah > td {
+    position: sticky; bottom: 0; z-index: 2;
+    background: var(--card, #fff); border-top: 2px solid var(--border);
+    font-weight: 600;
+  }
+  /* Angka jumlah lebih panjang daripada angka harian, dan kolomnya sama
+     sempit -- hurufnya dikecilkan supaya tetap utuh, bukan terpotong. */
+  #dlv-panel .fc-table tr.dlv-jumlah > td.fc-sel { font-size: 0.5rem; letter-spacing: -0.02em; }
+  [data-theme="dark"] #dlv-panel .fc-table tr.dlv-jumlah > td { background: var(--card, #1e293b); }
+
+  /* Kode FIID kedua (baris ekspor) ditumpuk di bawah yang pertama, bukan
+     di sampingnya -- kolomnya cuma 46px, bersebelahan pasti terpotong. */
+  #csk-panel .pv-table .pv-sticky-1 .csk-fiid-eks {
+    display: block; font-size: 0.5625rem; line-height: 1.25;
+    color: var(--warning, #F59E0B);
+  }
+
+  /* Balance minus: stok tidak menutup rencana kirim. Dibuat mencolok. */
+  #csk-panel .fc-table td.csk-minus { color: var(--danger, #EF4444); font-weight: 700; }
+
+  .fc-table .csk-lapis-in_produksi { color: var(--text); }
+  .fc-table .csk-lapis-out_lokal   { color: var(--success, #10B981); }
+  .fc-table .csk-lapis-out_export  { color: var(--warning, #F59E0B); }
+  .fc-table .csk-lapis-balance     { color: var(--primary, #6366F1); }
   .fc-table .fc-lapis-forecast  { color: var(--text); }
   .fc-table .fc-lapis-stock_min { color: var(--warning, #F59E0B); }
   .fc-table .fc-lapis-std_stock { color: var(--primary, #6366F1); }
@@ -329,6 +409,11 @@
 <script src="assets/vendor/supabase-2.119.2.js"></script>
 <script src="assets/vendor/xlsx-0.18.5.full.min.js"></script>
 <script src="assets/supabaseClient.js"></script>
+<!-- Aturan "hari produksi" dipakai bersama dengan halaman line dan Data
+     Mentah. Diambil dari berkas yang sama supaya tidak ada dua versi
+     aturan yang diam-diam berbeda. -->
+<script src="assets/produksi-join.js?v=20261208a"></script>
+<script src="assets/stock-balance.js?v=20261212a"></script>
 </head>
 <body>
 
@@ -550,7 +635,7 @@
                         <th class="fc-info">MODEL</th>
                         <th class="fc-info">SEBANGO</th>
                         <th class="fc-info">Packaging</th>
-                        <th class="fc-info">SPQ</th>
+                        <th class="fc-info csk-spq">SPQ</th>
                         <th class="fc-info">Forecast</th>
                         <th class="fc-info">ORDER/<br>DAY</th>
                         <th class="fc-info fc-info-akhir">Stock<br>STO</th>
@@ -658,6 +743,209 @@
           </div>
         </template>
 
+        <!-- ===== SUB: DATA IN & OUT =====
+             Susunannya mengikuti tab Forecast, dengan tiga beda:
+             kolom Packaging / Forecast / ORDER-DAY dibuang, Stock STO
+             diganti END STOCK, dan lapisnya jadi IN/OUT Lokal/OUT Export/
+             Balance. Baris OUT (Delivery Export) hanya muncul untuk part
+             yang memang diekspor -- daftarnya di CSK_EXPORT. -->
+        <template x-if="activeTab === 'deliveryout'">
+          <div x-init="dlvPasTinggi()" @resize.window="dlvPasTinggi()">
+            <div class="panel fc-penuh" id="dlv-panel">
+              <p class="panel-title">DELIVERY LOKAL &amp; EXPORT</p>
+
+              <div class="form-grid">
+                <div class="field"><label>Bulan</label>
+                  <select x-model.number="dlvMonth" @change="fetchDeliveryOut()">
+                    <template x-for="(nm, i) in BULAN_LABELS" :key="'dlv-bln-'+i">
+                      <option :value="i+1" :selected="(i+1) === dlvMonth" x-text="nm"></option>
+                    </template>
+                  </select>
+                </div>
+                <div class="field"><label>Tahun</label>
+                  <select x-model.number="dlvYear" @change="fetchDeliveryOut()">
+                    <template x-for="y in tahunOptions" :key="'dlv-thn-'+y">
+                      <option :value="y" :selected="y === dlvYear" x-text="y"></option>
+                    </template>
+                  </select>
+                </div>
+              </div>
+
+              <p class="empty-state" x-show="dlvLoading">Memuat data...</p>
+              <template x-if="dlvError">
+                <div class="error-msg" x-text="dlvError"></div>
+              </template>
+
+              <template x-if="!dlvLoading && !dlvError && dlvRows.length === 0">
+                <p class="empty-state">
+                  Belum ada data untuk bulan ini. Angkanya datang dari tab
+                  <b>Delivery Lokal &amp; Export</b> di spreadsheet &mdash; isi sheetnya,
+                  lalu muncul di sini sekitar semenit kemudian.
+                </p>
+              </template>
+
+              <div class="pv-wrap fc-wrap" x-show="!dlvLoading && dlvRows.length > 0">
+                <table class="pv-table fc-table">
+                  <thead>
+                    <tr>
+                      <th class="pv-sticky-1">FIID</th>
+                      <th class="pv-sticky-2">PART NO</th>
+                      <th class="fc-info fc-info-akhir">MODEL</th>
+                      <th class="fc-lapis fc-lapis-judul">JENIS</th>
+                      <template x-for="d in dlvDays" :key="'dlv-h-'+d">
+                        <th class="mono csk-tgl" :class="dlvHariKerjaTgl(d) ? '' : 'fc-libur'" x-text="d"></th>
+                      </template>
+                      <th class="pv-total">TOTAL</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <!-- Satu x-for datar, bukan bersarang. Lihat catatan
+                         panjangnya di tabel DATA IN & OUT. -->
+                    <template x-for="b in dlvKartu" :key="b.kunci">
+                      <tr :class="b.pertama ? 'fc-part-awal' : ''">
+                        <td class="pv-sticky-1 mono" x-text="b.fiidTampil"></td>
+                        <template x-if="b.pertama">
+                          <td class="pv-sticky-2 mono fc-gabung" :rowspan="b.jumlahLapis" x-text="b.part_number || '-'"></td>
+                        </template>
+                        <template x-if="b.pertama">
+                          <td class="fc-info fc-gabung fc-info-akhir" :rowspan="b.jumlahLapis" x-text="b.model || ''"></td>
+                        </template>
+                        <td class="fc-lapis" :class="'csk-lapis-' + b.lapisKunci" x-text="b.lapisNama"></td>
+                        <template x-for="d in dlvDays" :key="'dlv-c-'+b.kunci+'-'+d">
+                          <td class="mono fc-sel" :class="dlvHariKerjaTgl(d) ? '' : 'fc-libur'"
+                              x-text="dlvNilaiTeks(b.fiid, b.lapisKunci, d)"></td>
+                        </template>
+                        <td class="pv-total mono" x-text="dlvRowTotal(b.fiid, b.lapisKunci)"></td>
+                      </tr>
+                    </template>
+                    <tr class="dlv-jumlah">
+                      <td class="pv-sticky-1"></td>
+                      <td class="pv-sticky-2"></td>
+                      <td class="fc-info fc-info-akhir"></td>
+                      <td class="fc-lapis">TOTAL / HARI</td>
+                      <template x-for="d in dlvDays" :key="'dlv-t-'+d">
+                        <td class="mono fc-sel" :class="dlvHariKerjaTgl(d) ? '' : 'fc-libur'"
+                            x-text="dlvKolomTotal(d)"></td>
+                      </template>
+                      <td class="pv-total mono" x-text="dlvTotalSemua"></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <p class="hint" style="margin-top:10px;" x-show="!dlvLoading && dlvRows.length > 0">
+                Baris <b>OUT ( Delivery Export )</b> hanya muncul pada part yang mengekspor.
+                Angka ini juga yang mengisi baris OUT di <b>DATA IN &amp; OUT</b> &mdash; satu
+                sumber, bukan dua salinan. Tidak bisa diketik di sini; ubahnya di spreadsheet.
+              </p>
+            </div>
+          </div>
+        </template>
+
+        <template x-if="activeTab === 'controlstock'">
+          <div x-init="cskPasTinggi()" @resize.window="cskPasTinggi()">
+            <div class="panel fc-penuh" id="csk-panel">
+              <p class="panel-title">DATA IN &amp; OUT</p>
+
+              <div class="form-grid">
+                <div class="field"><label>Bulan</label>
+                  <select x-model.number="cskMonth" @change="fetchControlStock()">
+                    <template x-for="(nm, i) in BULAN_LABELS" :key="'csk-bln-'+i">
+                      <option :value="i+1" :selected="(i+1) === cskMonth" x-text="nm"></option>
+                    </template>
+                  </select>
+                </div>
+                <div class="field"><label>Tahun</label>
+                  <select x-model.number="cskYear" @change="fetchControlStock()">
+                    <template x-for="y in tahunOptions" :key="'csk-thn-'+y">
+                      <option :value="y" :selected="y === cskYear" x-text="y"></option>
+                    </template>
+                  </select>
+                </div>
+              </div>
+
+              <p class="empty-state" x-show="cskLoading">Memuat data...</p>
+              <template x-if="cskError">
+                <div class="error-msg" x-text="cskError"></div>
+              </template>
+
+              <template x-if="!cskLoading && !cskError && cskRows.length === 0">
+                <p class="empty-state">
+                  Belum ada data untuk bulan ini. Angkanya datang dari spreadsheet,
+                  sama seperti Forecast &mdash; isi sheetnya, lalu muncul di sini
+                  sekitar semenit kemudian.
+                </p>
+              </template>
+
+              <div class="pv-wrap fc-wrap" x-show="!cskLoading && cskRows.length > 0">
+                <table class="pv-table fc-table">
+                  <thead>
+                    <tr>
+                      <th class="pv-sticky-1">FIID</th>
+                      <th class="pv-sticky-2">PART NO</th>
+                      <th class="fc-info">MODEL</th>
+                      <th class="fc-info">SEBANGO</th>
+                      <th class="fc-info csk-spq">SPQ</th>
+                      <th class="fc-info fc-info-akhir">END<br>STOCK</th>
+                      <th class="fc-lapis fc-lapis-judul">JENIS</th>
+                      <template x-for="d in cskDays" :key="'csk-h-'+d">
+                        <th class="mono csk-tgl" :class="cskHariKerjaTgl(d) ? '' : 'fc-libur'" x-text="d"></th>
+                      </template>
+                      <th class="pv-total">TOTAL</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <!-- SATU x-for datar, bukan x-for di dalam x-for.
+                         Dengan x-for bersarang, tiap part menghasilkan
+                         BEBERAPA <tr> sekaligus; waktu daftarnya berganti
+                         (mis. ganti bulan) Alpine memindahkan simpul induknya
+                         saja, sedangkan baris-barisnya tertinggal di tempat
+                         lama -- urutan partnya jadi acak. Daftar datar
+                         membuat satu baris = satu simpul, jadi pemindahannya
+                         selalu benar. -->
+                    <template x-for="b in cskKartu" :key="b.kunci">
+                      <tr :class="b.pertama ? 'fc-part-awal' : ''">
+                        <template x-if="b.pertama">
+                          <td class="pv-sticky-1 mono fc-gabung" :rowspan="b.jumlahLapis">
+                            <span x-text="b.fiid"></span>
+                            <span class="csk-fiid-eks" x-show="b.fiid_export" x-text="b.fiid_export"></span>
+                          </td>
+                        </template>
+                        <template x-if="b.pertama">
+                          <td class="pv-sticky-2 mono fc-gabung" :rowspan="b.jumlahLapis" x-text="b.part_number || '-'"></td>
+                        </template>
+                        <template x-if="b.pertama">
+                          <td class="fc-info fc-gabung" :rowspan="b.jumlahLapis" x-text="b.model || ''"></td>
+                        </template>
+                        <template x-if="b.pertama">
+                          <td class="fc-info mono fc-gabung" :rowspan="b.jumlahLapis" x-text="b.sebango || ''"></td>
+                        </template>
+                        <template x-if="b.pertama">
+                          <td class="fc-info mono fc-angka fc-gabung csk-spq" :rowspan="b.jumlahLapis" x-text="fcAngka(b.spq)"></td>
+                        </template>
+                        <template x-if="b.pertama">
+                          <td class="fc-info mono fc-angka fc-gabung fc-info-akhir" :rowspan="b.jumlahLapis" x-text="fcAngka(b.end_stock)"></td>
+                        </template>
+                        <td class="fc-lapis" :class="'csk-lapis-' + b.lapisKunci" x-text="b.lapisNama"></td>
+                        <template x-for="d in cskDays" :key="'csk-c-'+b.kunci+'-'+d">
+                          <td class="mono fc-sel" :class="cskKelasSel(b.fiid, b.lapisKunci, d)"
+                              x-text="cskNilaiTeks(b.fiid, b.lapisKunci, d)"></td>
+                        </template>
+                        <td class="pv-total mono" x-text="cskRowTotal(b.fiid, b.lapisKunci)"></td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+
+              <p class="hint" style="margin-top:10px;" x-show="!cskLoading && cskRows.length > 0">
+                Baris <b>OUT ( Delivery Export )</b> hanya ada pada part yang diekspor.
+                Angkanya datang dari spreadsheet dan tidak bisa diketik di sini.
+              </p>
+            </div>
+          </div>
+        </template>
+
       </div>
     </template>
   </main>
@@ -752,6 +1040,8 @@ function perencanaanPage() {
     ppMenu: [
       { tab: "delivery", label: "Delivery Plan" },
       { tab: "forecast", label: "Forecast" },
+      { tab: "deliveryout", label: "DELIVERY LOKAL & EXPORT" },
+      { tab: "controlstock", label: "DATA IN & OUT" },
     ],
     BULAN_LABELS: ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"],
     get tahunOptions() {
@@ -783,6 +1073,56 @@ function perencanaanPage() {
       { kunci: "stock_min", nama: "Stock Min" },
       { kunci: "std_stock", nama: "Std Stock" },
     ],
+    // ---- DATA IN & OUT (csk) ----
+    // Empat lapis. Urutannya menentukan urutan baris, dan Balance memang
+    // paling bawah -- dia hasil dari tiga lapis di atasnya.
+    CSK_LAPIS: [
+      { kunci: "in_produksi", nama: "IN ( Produksi )" },
+      { kunci: "out_lokal",   nama: "OUT ( Delivery Lokal )" },
+      { kunci: "out_export",  nama: "OUT ( Delivery Export )" },
+      { kunci: "balance",     nama: "Balance" },
+    ],
+    // Part yang SELALU punya baris OUT ( Delivery Export ), walaupun
+    // angkanya belum datang. Dikunci lewat PART NUMBER, bukan FIID, karena
+    // daftarnya diberikan dalam bentuk part number -- dan keduanya pernah
+    // tidak sejalan.
+    //
+    // Daftar ini lantai, bukan langit-langit: part di luar daftar tetap
+    // dapat baris Export begitu sheet mengirim angka ekspor untuknya.
+    // Tanpa itu, part ekspor baru (mis. 25051-BZ260) datanya masuk ke
+    // database tapi tidak punya baris untuk ditampilkan -- hilang diam-diam.
+    CSK_EXPORT: [
+      "25051-0Y050", "25051-0Y060", "25051-BZ110",
+      "25051-BZ140-T", "25051-BZ150-T",
+    ],
+    cskMonth: new Date().getMonth() + 1,
+    cskYear: new Date().getFullYear(),
+    cskRows: [],
+    cskKartu: [],         // baris siap tampil, disusun di cskSusunKartu()
+    cskGrid: {},          // cskGrid[fiid][lapis][tanggal]
+    cskLoading: false,
+    cskError: "",
+
+    // ---- DELIVERY LOKAL & EXPORT (dlv) ----
+    // Cerminan tab "Delivery Lokal & Export" di spreadsheet. Dua lapis,
+    // dan baris Export cuma ada pada part yang memang mengekspor.
+    //
+    // Lapisnya disimpan di tabel yang sama dengan Forecast
+    // (forecast_part_harian, kolom jenis), jadi halaman ini dan baris OUT
+    // di DATA IN & OUT membaca angka yang sama persis -- bukan dua salinan
+    // yang bisa berbeda.
+    DLV_LAPIS: [
+      { kunci: "out_lokal",  nama: "OUT ( Delivery Lokal )" },
+      { kunci: "out_export", nama: "OUT ( Delivery Export )" },
+    ],
+    dlvMonth: new Date().getMonth() + 1,
+    dlvYear: new Date().getFullYear(),
+    dlvRows: [],
+    dlvKartu: [],
+    dlvGrid: {},
+    dlvLoading: false,
+    dlvError: "",
+
     fcHariKerja: "",      // satu angka untuk sebulan
     fcLibur: new Set(),      // tanggal merah bulan ini (hari_libur)
     fcGantiHari: new Set(),  // akhir pekan yang dijadikan hari kerja
@@ -797,6 +1137,8 @@ function perencanaanPage() {
       this.activeTab = tab;
       if (tab === "delivery" && this.dpLoadedKey !== this.dpYear + "-" + this.dpMonth) this.fetchDeliveryPlan();
       if (tab === "forecast" && this.fcLoadedKey !== this.fcYear + "-" + this.fcMonth) this.fetchForecast();
+      if (tab === "deliveryout") this.fetchDeliveryOut();
+      if (tab === "controlstock") this.fetchControlStock();
     },
 
     // "12,5" / "12.5" -> 12.5 ; "" atau tidak valid -> null (artinya kosong)
@@ -1184,14 +1526,351 @@ function perencanaanPage() {
     // dan apakah sidebar terbuka, dan calc() tidak bisa tahu itu.
     // Dipanggil ulang tiap kali isinya berubah -- tabel baru muncul setelah
     // data datang, dan saat itu tingginya harus dipasang lagi.
-    fcPasTinggi() {
+    fcPasTinggi() { this.pasTinggiPanel("fc-panel"); },
+    cskPasTinggi() { this.pasTinggiPanel("csk-panel"); },
+    pasTinggiPanel(id) {
       requestAnimationFrame(() => {
-        const el = document.getElementById("fc-panel");
+        const el = document.getElementById(id);
         if (!el) return;
         const atas = el.getBoundingClientRect().top;
         const sisa = window.innerHeight - atas - 16;   // 16 = napas bawah
         el.style.height = Math.max(320, sisa) + "px";
       });
+    },
+
+    // ===== DATA IN & OUT =====
+    get cskDays() {
+      const n = new Date(this.cskYear, this.cskMonth, 0).getDate();
+      return Array.from({ length: n }, (_, i) => i + 1);
+    },
+    get cskPeriode() {
+      return localDateStr(new Date(this.cskYear, this.cskMonth - 1, 1));
+    },
+    // Arsiran hari libur memakai daftar yang sama dengan Forecast
+    // (fcLibur / fcGantiHari) supaya dua halaman tidak pernah berbeda
+    // soal hari mana yang merah.
+    cskHariKerjaTgl(d) {
+      const tgl = localDateStr(new Date(this.cskYear, this.cskMonth - 1, d));
+      if (this.fcGantiHari.has(tgl)) return true;
+      if (this.fcLibur.has(tgl)) return false;
+      const hari = new Date(this.cskYear, this.cskMonth - 1, d).getDay();
+      return hari !== 0 && hari !== 6;
+    },
+    // Baris Export muncul kalau part itu ada di daftar tetap ATAU bulan
+    // ini memang ada angka ekspornya. Karena itu cskSusunKartu() harus
+    // dipanggil SESUDAH cskGrid terisi, bukan sebelumnya.
+    cskPunyaExport(r) {
+      if (this.CSK_EXPORT.indexOf(String(r.part_number || "").trim()) !== -1) return true;
+      const p = this.cskGrid[r.fiid];
+      return !!(p && p.out_export && Object.keys(p.out_export).length);
+    },
+    // Tiap part membawa daftar lapisnya sendiri -- part non-ekspor cuma
+    // punya tiga baris, jadi rowspan kolom keterangannya ikut menyesuaikan.
+    //
+    // Disusun SEKALI lalu disimpan, bukan dibuat ulang lewat getter tiap
+    // kali tampilan digambar. Dengan getter, tiap penggambaran
+    // menghasilkan array baru, dan x-for bersarang di dalam x-for jadi
+    // menganggap seluruh daftarnya berganti. Akibatnya baris-baris lama
+    // dipakai ulang sembarangan: urutan part jadi acak dan muncul baris
+    // yatim tanpa part -- persis yang terlihat kemarin.
+    cskSusunKartu() {
+      const out = [];
+      for (const r of this.cskRows) {
+        const lapis = this.CSK_LAPIS.filter((lp) =>
+          lp.kunci !== "out_export" || this.cskPunyaExport(r));
+        lapis.forEach((lp, i) => {
+          out.push({
+            kunci: r.fiid + "|" + lp.kunci,
+            fiid: r.fiid,
+            // Part yang mengekspor punya kode kedua. Di tabel ini kolom
+            // FIID-nya menyatu beberapa baris, jadi dua kodenya ditumpuk
+            // atas-bawah dalam satu sel.
+            fiid_export: String(r.fiid_export || "").trim(),
+            part_number: r.part_number,
+            model: r.model,
+            sebango: r.sebango,
+            spq: r.spq,
+            end_stock: r.end_stock,
+            lapisKunci: lp.kunci,
+            lapisNama: lp.nama,
+            pertama: i === 0,        // baris ini yang membawa kolom keterangan
+            jumlahLapis: lapis.length,
+          });
+        });
+      }
+      this.cskKartu = out;
+    },
+    // ---- Balance ----
+    // Satu-satunya angka di tabel ini yang tidak datang dari mana pun:
+    // dia HASIL, bukan masukan. Karena itu dihitung di sini dan tidak
+    // disimpan di database. Kalau disimpan, lahir angka keempat yang bisa
+    // bertengkar dengan tiga lapis di atasnya, dan tidak ada cara tahu
+    // mana yang benar.
+    //
+    //   Balance(1) = END STOCK + IN(1) - OUT Lokal(1) - OUT Export(1)
+    //   Balance(d) = Balance(d-1) + IN(d) - OUT Lokal(d) - OUT Export(d)
+    //
+    // END STOCK dianggap posisi stok SEBELUM hari 1, yaitu sisa akhir
+    // bulan lalu. Kalau ternyata maksudnya target akhir bulan ini,
+    // arahnya terbalik dan rumusnya harus dihitung mundur.
+    cskHitungBalance(grid) {
+      for (const r of this.cskRows) {
+        const p = grid[r.fiid] || (grid[r.fiid] = {});
+        const bal = sbHitungBalance(r.end_stock, p, this.cskYear, this.cskMonth);
+        if (bal) p.balance = bal; else delete p.balance;
+      }
+    },
+    // Balance minus = stok tidak cukup menutup rencana kirim. Itu kabar
+    // penting, jadi diberi warna, bukan dibulatkan ke nol.
+    cskKelasSel(fiid, lapis, d) {
+      const k = this.cskHariKerjaTgl(d) ? "" : "fc-libur";
+      if (lapis !== "balance") return k;
+      const n = this.cskNilai(fiid, lapis, d);
+      return n !== null && Number.isFinite(n) && n < 0 ? k + " csk-minus" : k;
+    },
+    cskNilai(fiid, lapis, d) {
+      const p = this.cskGrid[fiid];
+      const v = p && p[lapis] ? p[lapis][d] : undefined;
+      return v === undefined || v === null ? null : Number(v);
+    },
+    // Hari produksi tanggal d dimulai 07:00. Sebelum jamnya tiba, hari itu
+    // belum berjalan -- kosong di situ berarti "belum", bukan "nol".
+    cskHariSudahJalan(d) {
+      return sbHariSudahJalan(this.cskYear, this.cskMonth, d);
+    },
+    cskNilaiTeks(fiid, lapis, d) {
+      // Aturan IN ( Produksi ) -- nol untuk hari yang sudah berjalan,
+      // kosong untuk hari yang belum tiba -- tinggal di
+      // assets/stock-balance.js, dipakai bersama dengan Control
+      // Delivery supaya dua halaman tidak bisa berbeda.
+      if (lapis === "in_produksi") {
+        const v = sbNilaiIn(this.cskNilai(fiid, lapis, d), this.cskYear, this.cskMonth, d);
+        return v === null ? "" : v.toLocaleString("en-US");
+      }
+      const n = this.cskNilai(fiid, lapis, d);
+      return n === null || !Number.isFinite(n) ? "" : n.toLocaleString("en-US");
+    },
+    // Balance itu posisi stok, bukan arus -- menjumlahkannya sebulan
+    // tidak ada artinya. Yang ditampilkan angka hari terakhir yang terisi.
+    cskRowTotal(fiid, lapis) {
+      if (lapis === "balance") {
+        for (let i = this.cskDays.length - 1; i >= 0; i--) {
+          const n = this.cskNilai(fiid, lapis, this.cskDays[i]);
+          if (n !== null && Number.isFinite(n)) return n.toLocaleString("en-US");
+        }
+        return "";
+      }
+      let sum = 0, ada = false;
+      for (const d of this.cskDays) {
+        const n = this.cskNilai(fiid, lapis, d);
+        if (n !== null && Number.isFinite(n)) { sum += n; ada = true; }
+      }
+      if (ada) return sum.toLocaleString("en-US");
+      if (lapis === "in_produksi" && this.cskHariSudahJalan(1)) return "0";
+      return "";
+    },
+    // ═══════════ DELIVERY LOKAL & EXPORT ═══════════
+    get dlvDays() {
+      const n = new Date(this.dlvYear, this.dlvMonth, 0).getDate();
+      return Array.from({ length: n }, (_, i) => i + 1);
+    },
+    get dlvPeriode() {
+      return localDateStr(new Date(this.dlvYear, this.dlvMonth - 1, 1));
+    },
+    dlvHariKerjaTgl(d) {
+      const tgl = localDateStr(new Date(this.dlvYear, this.dlvMonth - 1, d));
+      if (this.fcGantiHari.has(tgl)) return true;
+      if (this.fcLibur.has(tgl)) return false;
+      const hari = new Date(this.dlvYear, this.dlvMonth - 1, d).getDay();
+      return hari !== 0 && hari !== 6;
+    },
+    // Baris Export hanya untuk part yang memang punya angka ekspor bulan
+    // ini, atau yang sudah tetap ada di CSK_EXPORT. Daftar part ekspor
+    // tidak ditulis dua kali -- aturannya satu, dipakai dua halaman.
+    dlvPunyaExport(r) {
+      if (this.CSK_EXPORT.indexOf(String(r.part_number || "").trim()) !== -1) return true;
+      const p = this.dlvGrid[r.fiid];
+      return !!(p && p.out_export && Object.keys(p.out_export).length);
+    },
+    // Daftar baris datar, satu baris = satu simpul. Sama seperti
+    // cskSusunKartu(): x-for bersarang bikin urutan part acak waktu bulan
+    // diganti, karena Alpine cuma memindahkan simpul induknya.
+    dlvSusunKartu() {
+      const out = [];
+      for (const r of this.dlvRows) {
+        const lapis = this.DLV_LAPIS.filter((lp) =>
+          lp.kunci !== "out_export" || this.dlvPunyaExport(r));
+        lapis.forEach((lp, i) => {
+          out.push({
+            kunci: r.fiid + "|" + lp.kunci,
+            fiid: r.fiid,
+            // Kolom FIID di sini TIDAK digabung: part yang mengekspor
+            // punya dua kode, dan masing-masing milik barisnya sendiri --
+            // persis seperti di sheet. Kalau belum ada kode ekspornya,
+            // baris itu dibiarkan kosong, bukan diisi kode lokal yang
+            // sebetulnya bukan miliknya.
+            fiidTampil: lp.kunci === "out_export"
+              ? (String(r.fiid_export || "").trim() || "")
+              : r.fiid,
+            part_number: r.part_number,
+            model: r.model,
+            lapisKunci: lp.kunci,
+            lapisNama: lp.nama,
+            pertama: i === 0,
+            jumlahLapis: lapis.length,
+          });
+        });
+      }
+      this.dlvKartu = out;
+    },
+    dlvNilai(fiid, lapis, d) {
+      const p = this.dlvGrid[fiid];
+      const v = p && p[lapis] ? p[lapis][d] : undefined;
+      return v === undefined || v === null ? null : Number(v);
+    },
+    dlvNilaiTeks(fiid, lapis, d) {
+      const n = this.dlvNilai(fiid, lapis, d);
+      return n === null || !Number.isFinite(n) ? "" : n.toLocaleString("en-US");
+    },
+    dlvRowTotal(fiid, lapis) {
+      let sum = 0, ada = false;
+      for (const d of this.dlvDays) {
+        const n = this.dlvNilai(fiid, lapis, d);
+        if (n !== null && Number.isFinite(n)) { sum += n; ada = true; }
+      }
+      return ada ? sum.toLocaleString("en-US") : "";
+    },
+    // Tanpa pemisah ribuan. Kolom tanggal cuma ~25px; "1,580" terpotong
+    // jadi "1,58(" di situ, sedangkan "1580" muat. Di kolom TOTAL yang
+    // lebar pemisahnya tetap dipakai.
+    dlvKolomTotal(d) {
+      let sum = 0, ada = false;
+      for (const r of this.dlvRows) {
+        for (const lp of this.DLV_LAPIS) {
+          const n = this.dlvNilai(r.fiid, lp.kunci, d);
+          if (n !== null && Number.isFinite(n)) { sum += n; ada = true; }
+        }
+      }
+      return ada ? String(sum) : "";
+    },
+    get dlvTotalSemua() {
+      let sum = 0;
+      for (const r of this.dlvRows) {
+        for (const lp of this.DLV_LAPIS) {
+          for (const d of this.dlvDays) {
+            const n = this.dlvNilai(r.fiid, lp.kunci, d);
+            if (n !== null && Number.isFinite(n)) sum += n;
+          }
+        }
+      }
+      return sum.toLocaleString("en-US");
+    },
+    async dlvAmbilHarian(start, end) {
+      return sbAmbilHarian(supabaseClient, this.DLV_LAPIS.map((l) => l.kunci), start, end);
+    },
+    async fetchDeliveryOut() {
+      this.dlvLoading = true;
+      this.dlvError = "";
+      const periode = this.dlvPeriode;
+      const end = localDateStr(new Date(this.dlvYear, this.dlvMonth, 0));
+      const [bulanan, harian] = await Promise.all([
+        supabaseClient.from("forecast_part_bulanan")
+          .select("fiid,fiid_export,part_number,model,urutan")
+          .eq("periode", periode).order("urutan", { ascending: true }),
+        this.dlvAmbilHarian(periode, end),
+      ]);
+      this.dlvLoading = false;
+      if (bulanan.error) {
+        this.dlvRows = []; this.dlvKartu = []; this.dlvGrid = {};
+        this.dlvError = "Gagal memuat daftar part: " + bulanan.error.message;
+        return;
+      }
+      if (harian.error) {
+        this.dlvRows = []; this.dlvKartu = []; this.dlvGrid = {};
+        this.dlvError = "Gagal memuat angka delivery: " + harian.error.message;
+        return;
+      }
+      const grid = harian.data || {};
+      this.dlvRows = bulanan.data || [];
+      this.dlvGrid = grid;
+      this.dlvSusunKartu();     // sesudah grid, supaya baris Export ikut terhitung
+      this.dlvPasTinggi();
+    },
+    dlvPasTinggi() { this.pasTinggiPanel("dlv-panel"); },
+
+    async fetchControlStock() {
+      this.cskLoading = true;
+      this.cskError = "";
+      const periode = this.cskPeriode;
+      const start = periode;
+      const end = localDateStr(new Date(this.cskYear, this.cskMonth, 0));
+      const [bulanan, harian, produksi] = await Promise.all([
+        supabaseClient.from("forecast_part_bulanan").select("*")
+          .eq("periode", periode).order("urutan", { ascending: true }),
+        this.cskAmbilHarian(start, end),
+        this.cskAmbilProduksi(this.cskYear, this.cskMonth),
+      ]);
+      this.cskLoading = false;
+      if (bulanan.error) {
+        this.cskRows = []; this.cskKartu = []; this.cskGrid = {};
+        this.cskError = "Gagal memuat daftar part: " + bulanan.error.message;
+        return;
+      }
+      if (harian.error) {
+        this.cskRows = []; this.cskKartu = []; this.cskGrid = {};
+        this.cskError = "Gagal memuat angka harian: " + harian.error.message;
+        return;
+      }
+      this.cskRows = bulanan.data || [];
+      const grid = harian.data || {};
+      // IN ( Produksi ) ditempelkan TERAKHIR dan menimpa apa pun yang
+      // kebetulan ada di lapis in_produksi. Sumber kebenarannya
+      // production_log; kalau suatu saat sheet ikut mengirim lapis itu,
+      // yang menang tetap data aktual, bukan ketikan.
+      if (produksi.error) {
+        this.cskError = "Angka IN ( Produksi ) gagal dimuat: " + produksi.error.message
+          + " -- sisanya tetap ditampilkan.";
+      } else {
+        const perPart = produksi.data || {};
+        for (const r of this.cskRows) {
+          const pn = String(r.part_number || "").trim();
+          const isi = perPart[pn];
+          if (!isi) continue;
+          const part = grid[r.fiid] || (grid[r.fiid] = {});
+          part.in_produksi = { ...isi };
+        }
+      }
+      // Balance dihitung PALING AKHIR: dia memakai tiga lapis di atasnya,
+      // jadi harus menunggu produksi ikut tertempel.
+      this.cskHitungBalance(grid);
+      this.cskGrid = grid;
+      // Baru sekarang barisnya disusun: cskPunyaExport() ikut melihat isi
+      // grid, jadi part yang punya angka ekspor tapi tidak ada di
+      // CSK_EXPORT tetap kebagian barisnya.
+      this.cskSusunKartu();
+      this.cskPasTinggi();
+    },
+    // ---- IN ( Produksi ) ----
+    // Diambil LANGSUNG dari production_log, bukan dari spreadsheet. Itu
+    // hasil produksi yang diinput operator di Input Produksi, jadi tidak
+    // ada gunanya disalin lewat sheet -- satu angka, satu sumber, dan
+    // selalu terbaru tanpa menunggu kiriman.
+    //
+    // "Hari produksi" BUKAN tanggal kalender dari waktu_awal. Hari
+    // produksi mulai jam 07:00 WIB, supaya shift 2 yang lewat tengah
+    // malam tetap terhitung di hari yang melahirkannya. Aturannya diambil
+    // dari assets/produksi-join.js -- berkas yang sama dengan yang
+    // dipakai halaman line dan Data Mentah, jadi angkanya pasti sejalan.
+    async cskAmbilProduksi(y, m) {
+      return sbAmbilProduksi(supabaseClient, y, m);
+    },
+
+    // Diambil bertahap, alasannya sama dengan Forecast: PostgREST
+    // memotong di 1.000 baris tanpa pesan apa pun.
+    async cskAmbilHarian(start, end) {
+      return sbAmbilHarian(supabaseClient,
+        this.CSK_LAPIS.map((l) => l.kunci).filter((k) => k !== "in_produksi"),
+        start, end);
     },
     // Angka harian diambil bertahap per 1.000 baris.
     //
