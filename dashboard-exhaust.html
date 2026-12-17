@@ -107,6 +107,8 @@
      grafik CONTROL STOCK di bawah tidak bisa berselisih angka. -->
 <script src="assets/produksi-join.js?v=20261208a"></script>
 <script src="assets/stock-balance.js?v=20261216c"></script>
+<script src="assets/plan-produksi.js?v=20261216a"></script>
+<script src="assets/plan-result.js?v=20261217b"></script>
 <script src="assets/realtime.js"></script>
 </head>
 <body>
@@ -1371,6 +1373,15 @@
         <template x-if="planMsg">
           <p class="plan-edit-msg" :class="planMsgError ? 'plan-edit-msg-bad' : ''" x-text="planMsg"></p>
         </template>
+        <!-- Tanggal yang dihitung otomatis dari subs PLAN PRODUKSI. Gagal
+             memuat = angka TIDAK ditampilkan sama sekali (lebih baik kosong
+             daripada angka dari data yang tidak lengkap). -->
+        <template x-if="planOtomatis && planOtoError">
+          <p class="plan-edit-msg plan-edit-msg-bad" id="plan-oto-error" x-text="planOtoError"></p>
+        </template>
+        <template x-if="planOtomatis && !planOtoError && planManualError">
+          <p class="plan-edit-msg plan-edit-msg-bad" id="plan-manual-error" x-text="planManualError"></p>
+        </template>
 
         <template x-if="!planLoading">
           <div class="dash-body">
@@ -1421,7 +1432,7 @@
                     </tr>
                     <tr>
                       <template x-for="mk in ['E-02','E-03','E-04','E-05','E-06','E-07']" :key="mk"><th class="plan-c-plan" x-text="mk"></th></template>
-                      <th class="plan-sep plan-c-plan">Plan</th>
+                      <th class="plan-sep plan-c-plan" :title="planOtomatis ? 'Plan awal: dari PLAN PRODUKSI, sebelum dibagi ke line dan sebelum jadi backlog' : ''">Plan</th>
                       <th class="plan-c-act">Aktual</th>
                       <th class="plan-col-ach">Capai</th>
                     </tr>
@@ -1434,7 +1445,7 @@
                           <!-- Kolom yang DIKETIK saat mode edit. Isinya total
                                satu part di satu line untuk hari itu; tabel
                                Shift 1/2 di bawah mengikuti angka ini. -->
-                          <td class="plan-c-plan">
+                          <td class="plan-c-plan" :class="planManualCell(part, mk) ? 'plan-manual' : ''" :title="planManualTip(part, mk)">
                             <template x-if="planEditMode">
                               <input class="plan-edit-input" type="number" min="0" step="1" inputmode="numeric"
                                 :value="planDraftGet(part, mk)"
@@ -1446,7 +1457,7 @@
                           </td>
                         </template>
                         <!-- Backlog bisa langsung diubah saat mode edit -->
-                        <td class="plan-sep">
+                        <td class="plan-sep" :class="planManualCell(part, PLAN_KODE_BACKLOG) ? 'plan-manual' : ''" :title="planManualTip(part, PLAN_KODE_BACKLOG)">
                           <template x-if="planEditMode">
                             <input class="plan-edit-input" type="number" min="0" step="1" inputmode="numeric"
                               :value="planBacklogDraftGet(part)"
@@ -1548,7 +1559,8 @@
                                    "Plan per Line" di tabel atas (lihat
                                    planBagiKeShift di dashboard-exhaust.js),
                                    dan Act memang hasil produksi. -->
-                              <td :class="col.kind === 'plan' ? 'plan-c-plan plan-sep' : 'plan-c-act plan-cell-act'"
+                              <td :class="[col.kind === 'plan' ? 'plan-c-plan plan-sep' : 'plan-c-act plan-cell-act', col.kind === 'plan' && planManualCell(part, col.mk) ? 'plan-manual' : '']"
+                                :title="col.kind === 'plan' ? planManualTip(part, col.mk) : ''"
                                 x-text="(col.kind === 'plan' ? planShiftCell(part, col.mk, shift) : planActCell(part, col.mk, shift)) || ''"></td>
                             </template>
                             <td class="plan-sep" :class="planBalanceClass(part, shift)" x-text="planBalance(part, shift)"></td>

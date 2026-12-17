@@ -572,15 +572,27 @@ const LINE_JENIS = [
   { kunci: "man_power",         nama: "Man Power",         satuan: "orang" },
   { kunci: "kapasitas_jumat",   nama: "Kapasitas Hari Jum'at", satuan: "pcs" },
   { kunci: "kapasitas_per_jam", nama: "Kapasitas Per Jam", satuan: "pcs/jam" },
+  { kunci: "kapasitas_shift1",  nama: "Kapasitas Shift 1", satuan: "pcs" },
 ];
 const LINE_DEFAULT = {
-  "E-02": { kapasitas: 240, man_power: 3, kapasitas_jumat: 270, kapasitas_per_jam: 25 },
-  "E-03": { kapasitas: 600, man_power: 4, kapasitas_jumat: 568, kapasitas_per_jam: 32 },
-  "E-04": { kapasitas: 640, man_power: 4, kapasitas_jumat: 608, kapasitas_per_jam: 32 },
-  "E-05": { kapasitas: 600, man_power: 4, kapasitas_jumat: 568, kapasitas_per_jam: 32 },
-  "E-06": { kapasitas: 534, man_power: 4, kapasitas_jumat: 502, kapasitas_per_jam: 32 },
-  "E-07": { kapasitas: 260, man_power: 5, kapasitas_jumat: 225, kapasitas_per_jam: 35 },
+  "E-02": { kapasitas: 240, man_power: 3, kapasitas_jumat: 270, kapasitas_per_jam: 25, kapasitas_shift1: 240 },
+  "E-03": { kapasitas: 600, man_power: 4, kapasitas_jumat: 568, kapasitas_per_jam: 32, kapasitas_shift1: 310 },
+  "E-04": { kapasitas: 640, man_power: 4, kapasitas_jumat: 608, kapasitas_per_jam: 32, kapasitas_shift1: 336 },
+  "E-05": { kapasitas: 600, man_power: 4, kapasitas_jumat: 568, kapasitas_per_jam: 32, kapasitas_shift1: 310 },
+  "E-06": { kapasitas: 534, man_power: 4, kapasitas_jumat: 502, kapasitas_per_jam: 32, kapasitas_shift1: 274 },
+  "E-07": { kapasitas: 260, man_power: 5, kapasitas_jumat: 225, kapasitas_per_jam: 35, kapasitas_shift1: 365 },
 };
+
+// ---------- Plan Result otomatis ----------
+// Mulai tanggal ini Data Plan Result DIHITUNG dari subs PLAN PRODUKSI
+// (assets/plan-result.js) dan ikut berubah bila plan-nya berubah. Tanggal
+// sebelumnya tetap menampilkan data yang dulu tersimpan di
+// production_plan_harian -- tidak disentuh.
+const PLAN_OTOMATIS_MULAI = "2026-12-17";
+// Angka yang diubah manual disimpan di tabel plan_result_manual. Backlog
+// memakai kode "mesin" khusus ini (dan shift 0).
+const PLAN_KODE_BACKLOG = "BACKLOG";
+const PLAN_LINES = ["E-02", "E-03", "E-04", "E-05", "E-06", "E-07"];
 
 // ---------- Sub "Master Part" (sheet Plan Produksi) ----------
 // watari = line lain yang boleh dipakai part ini. 'NO' = tidak ada.
@@ -1942,6 +1954,7 @@ function dashboardExhaust() {
       if (this.activeTab === "tahunan") await this.setTab("tahunan");
       if (this.activeTab === "plan_harian") await this.setTab("plan_harian");
       this.initRealtime();
+      this.planOtoPantau();
       // Masuk/keluar layar penuh (F11) mengubah 100vh, tapi browser kadang
       // belum selesai menata ulang saat event-nya tiba -- grafik Plan Harian
       // bisa tertinggal memakai ukuran canvas yang lama. Digambar ulang satu
@@ -7162,6 +7175,18 @@ function dashboardExhaust() {
     planRows: [],
     planBacklogRows: [],
     planActualRows: [],
+    // ---- Plan Result otomatis (mulai PLAN_OTOMATIS_MULAI) ----
+    planOtomatis: false,        // tanggal yang dilihat dihitung otomatis?
+    planOtoError: "",           // gagal memuat/menghitung -> angka TIDAK ditampilkan
+    planManualError: "",        // tabel plan_result_manual bermasalah -> tak bisa diedit
+    planOtoRows: [],            // hasil hitungan murni (tanpa editan), untuk pembanding
+    planOtoBacklogRows: [],
+    planAwalMap: {},            // part -> PLAN AWAL (sebelum dibagi ke line / jadi backlog)
+    planManualSet: new Set(),   // "part|mesin" yang diubah manual ("part|BACKLOG" untuk backlog)
+    planDraftAwal: {},          // isi kotak saat mode edit dibuka (untuk tahu mana yang diubah)
+    planDraftBacklogAwal: {},
+    _planSeq: 0,
+    _planOtoCache: null,
     planPartMaster: [],   // daftar part number dari master (dipakai supaya
                           // barisnya tetap tampil walau belum ada plan)
     planLoading: false,
@@ -7223,19 +7248,36 @@ function dashboardExhaust() {
 
     planMulaiEdit() {
       if (!this.isAdmin()) return;
+      if (this.planOtomatis && (this.planOtoError || this.planManualError)) {
+        // Tanpa tabel koreksi / tanpa angka otomatis, editan tidak bisa
+        // disimpan dengan benar -- lebih baik ditolak di sini.
+        this.planMsgError = true;
+        this.planMsg = this.planOtoError || this.planManualError;
+        return;
+      }
       // Draft diisi dari angka yang sekarang tersimpan, jadi kotak isian
       // langsung menampilkan nilai berjalan (bukan kosong).
       const draft = {}, draftB = {};
       this.planPartList.forEach((part) => {
         MACHINES.forEach((m) => {
           const v = this.planTotalTersimpan(part, m.key);
-          draft[this.planKunci(part, m.key)] = v > 0 ? String(v) : "";
+          if (this.planOtomatis) {
+            // Sel yang sudah diubah manual menampilkan angkanya walau 0;
+            // sel otomatis yang 0 dibiarkan kosong.
+            draft[this.planKunci(part, m.key)] = (v !== 0 || this.planManualCell(part, m.key)) ? String(v) : "";
+          } else {
+            draft[this.planKunci(part, m.key)] = v > 0 ? String(v) : "";
+          }
         });
         const b = this.planBacklogTersimpan(part);
-        draftB[part] = b > 0 ? String(b) : "";
+        draftB[part] = this.planOtomatis
+          ? ((b > 0 || this.planManualCell(part, PLAN_KODE_BACKLOG)) ? String(b) : "")
+          : (b > 0 ? String(b) : "");
       });
       this.planDraft = draft;
       this.planDraftBacklog = draftB;
+      this.planDraftAwal = { ...draft };
+      this.planDraftBacklogAwal = { ...draftB };
       this.planMsg = "";
       this.planEditMode = true;
     },
@@ -7243,6 +7285,8 @@ function dashboardExhaust() {
       this.planEditMode = false;
       this.planDraft = {};
       this.planDraftBacklog = {};
+      this.planDraftAwal = {};
+      this.planDraftBacklogAwal = {};
       this.planMsg = "";
     },
     planDraftGet(part, mesin) { return this.planDraft[this.planKunci(part, mesin)] ?? ""; },
@@ -7253,7 +7297,70 @@ function dashboardExhaust() {
     // Simpan HANYA yang berubah. Angka yang dikosongkan / diisi 0 berarti
     // barisnya dihapus, bukan disimpan sebagai 0 -- supaya tabel tidak
     // penuh baris nol yang tidak berarti apa-apa.
+    // Mode OTOMATIS: yang disimpan hanya angka yang DIUBAH tangan, ke tabel
+    // plan_result_manual. Sel lain tetap mengikuti hitungan otomatis.
+    //   - kotak dikosongkan                 -> kembali ke otomatis
+    //   - angka sama dengan angka otomatis  -> kembali ke otomatis
+    //   - angka lain                        -> disimpan sebagai angka manual
+    async planSimpanEditOtomatis() {
+      if (this.planSaving) return;
+      this.planSaving = true;
+      this.planMsg = "";
+      try {
+        const tgl = this.planTanggal;
+        const up = [], hapus = [];
+        const kumpul = (part, mesin, awal, kini, otoNilai, bagiFn) => {
+          const a = String(awal ?? "").trim(), k = String(kini ?? "").trim();
+          if (a === k) return;                                     // tidak disentuh
+          if (k === "") { hapus.push({ part, mesin }); return; }   // kosong -> otomatis
+          const baru = Math.max(0, Math.round(Number(k) || 0));
+          if (baru === otoNilai) { hapus.push({ part, mesin }); return; }
+          bagiFn(baru).forEach((b) => up.push({ tanggal: tgl, part_number: part, mesin, shift: b.shift, qty: b.qty }));
+        };
+        Object.keys(this.planDraft).forEach((key) => {
+          const [part, mesin] = key.split("|");
+          kumpul(part, mesin, this.planDraftAwal[key], this.planDraft[key], this.planOtoTotal(part, mesin), (baru) => {
+            const bagi = this.planBagiKeShift(baru, part, mesin);
+            return [1, 2].map((shift) => ({ shift, qty: bagi[shift] || 0 }));
+          });
+        });
+        Object.keys(this.planDraftBacklog).forEach((part) => {
+          kumpul(part, PLAN_KODE_BACKLOG, this.planDraftBacklogAwal[part], this.planDraftBacklog[part],
+            this.planOtoBacklog(part), (baru) => [{ shift: 0, qty: baru }]);
+        });
+
+        if (!up.length && !hapus.length) {
+          this.planEditMode = false;
+          this.planDraft = {}; this.planDraftBacklog = {};
+          this.planDraftAwal = {}; this.planDraftBacklogAwal = {};
+          return;
+        }
+        for (const h of hapus) {
+          const { error } = await supabaseClient.from("plan_result_manual").delete()
+            .eq("tanggal", tgl).eq("part_number", h.part).eq("mesin", h.mesin);
+          if (error) throw error;
+        }
+        if (up.length) {
+          const { error } = await supabaseClient.from("plan_result_manual")
+            .upsert(up, { onConflict: "tanggal,part_number,mesin,shift" });
+          if (error) throw error;
+        }
+        this.planEditMode = false;
+        this.planDraft = {}; this.planDraftBacklog = {};
+        this.planDraftAwal = {}; this.planDraftBacklogAwal = {};
+        this.planMsgError = false;
+        this.planMsg = "";
+        await this.fetchPlanHarian();
+      } catch (e) {
+        this.planMsgError = true;
+        this.planMsg = "Gagal simpan: " + (e && e.message ? e.message : e);
+      } finally {
+        this.planSaving = false;
+      }
+    },
+
     async planSimpanEdit() {
+      if (this.planOtomatis) return this.planSimpanEditOtomatis();
       if (this.planSaving) return;
       this.planSaving = true;
       this.planMsg = "";
@@ -7330,8 +7437,10 @@ function dashboardExhaust() {
       }
     },
 
-    async fetchPlanHarian() {
-      this.planLoading = true;
+    // diam = true: muat ulang di belakang layar (tanpa mengosongkan halaman).
+    async fetchPlanHarian(diam) {
+      if (!diam) this.planLoading = true;
+      const seq = (this._planSeq = (this._planSeq || 0) + 1);
       // Master part number cukup diambil sekali per sesi -- isinya jarang
       // berubah, dan dipakai tiap ganti tanggal.
       if (!this.planPartMaster.length) {
@@ -7344,21 +7453,218 @@ function dashboardExhaust() {
       // diambil sekali per sesi (dan tiap kali selesai disimpan).
       if (!this.planCapaRows.length) await this.fetchPlanCapa();
       if (!this.planMasterPartRows.length) await this.fetchPlanMasterPart();
+      const otomatis = this.planModeOtomatis();
       try {
-        const [planRes, backlogRes, actRes] = await Promise.all([
-          supabaseClient.from('production_plan_harian').select('*').eq('tanggal', this.planTanggal),
-          supabaseClient.from('production_plan_backlog').select('*').eq('tanggal', this.planTanggal),
-          supabaseClient.rpc('plan_produksi_actual', { p_tanggal: this.planTanggal }),
-        ]);
-        this.planRows        = planRes.data   || [];
-        this.planBacklogRows = backlogRes.data || [];
-        this.planActualRows  = actRes.data    || [];
+        const actP = supabaseClient.rpc('plan_produksi_actual', { p_tanggal: this.planTanggal });
+        if (otomatis) {
+          const [actRes, oto] = await Promise.all([actP, this.planOtoSusun()]);
+          if (seq !== this._planSeq) return;      // sudah ada permintaan yang lebih baru
+          this.planOtomatis = true;
+          this.planOtoError = oto.error;
+          this.planManualError = oto.manualError;
+          this.planOtoRows = oto.otoPlan;
+          this.planOtoBacklogRows = oto.otoBacklog;
+          this.planAwalMap = oto.awal;
+          this.planManualSet = oto.manual;
+          this.planRows = oto.plan;
+          this.planBacklogRows = oto.backlog;
+          this.planActualRows = actRes.data || [];
+        } else {
+          const [planRes, backlogRes, actRes] = await Promise.all([
+            supabaseClient.from('production_plan_harian').select('*').eq('tanggal', this.planTanggal),
+            supabaseClient.from('production_plan_backlog').select('*').eq('tanggal', this.planTanggal),
+            actP,
+          ]);
+          if (seq !== this._planSeq) return;
+          this.planOtomatis = false;
+          this.planOtoError = ""; this.planManualError = "";
+          this.planOtoRows = []; this.planOtoBacklogRows = []; this.planManualSet = new Set();
+          this.planAwalMap = {};
+          this.planRows        = planRes.data   || [];
+          this.planBacklogRows = backlogRes.data || [];
+          this.planActualRows  = actRes.data    || [];
+        }
       } finally {
-        this.planLoading = false;
+        if (seq === this._planSeq) this.planLoading = false;
       }
       // Digambar setelah tabelnya selesai dirender, supaya canvas-nya
       // sudah ada dan ukurannya sudah pasti.
       this.$nextTick(() => this.renderPlanKapasitas());
+    },
+
+    // ================= PLAN RESULT OTOMATIS =================
+    planModeOtomatis(tgl) { return (tgl || this.planTanggal) >= PLAN_OTOMATIS_MULAI; },
+
+    // Muat semua masukan Plan Produksi untuk satu bulan, lalu hitung plan
+    // per part per hari dengan rumus yang SAMA dengan subs PLAN PRODUKSI
+    // (ppHitungPlan + sbHitungBalance). Disimpan sebentar supaya pindah
+    // tanggal di bulan yang sama tidak mengulang belasan permintaan.
+    async planOtoMasukan(y, m) {
+      const kunci = y + "-" + m;
+      const c = this._planOtoCache;
+      if (c && c.kunci === kunci && Date.now() - c.waktu < 20000) return c.data;
+      const periode = localDateStr(new Date(y, m - 1, 1));
+      const akhir = localDateStr(new Date(y, m, 0));
+      const [bulanan, harian, rencana, produksi] = await Promise.all([
+        supabaseClient.from("forecast_part_bulanan")
+          .select("fiid,part_number,urutan,spq,end_stock")
+          .eq("periode", periode).order("urutan", { ascending: true }),
+        sbAmbilHarian(supabaseClient, ["std_stock", "forecast", "out_lokal", "out_export"], periode, akhir),
+        sbAmbilDeliveryPlan(supabaseClient, null, periode, akhir),
+        sbAmbilProduksi(supabaseClient, y, m),
+      ]);
+      const gagal = [];
+      if (bulanan.error) gagal.push("daftar part: " + bulanan.error.message);
+      if (harian.error) gagal.push("Std Stock/Forecast/OUT: " + harian.error.message);
+      if (rencana.error) gagal.push("Delivery Plan: " + rencana.error.message);
+      if (produksi.error) gagal.push("IN ( Produksi ): " + produksi.error.message);
+      if (gagal.length) throw new Error(gagal.join("; "));
+
+      const rows = bulanan.data || [];
+      const grid = harian.data || {}, dp = rencana.data || {}, perPart = produksi.data || {};
+      const stdStock = {}, forecast = {}, stok = {};
+      for (const r of rows) {
+        const g = grid[r.fiid] || {};
+        stdStock[r.fiid] = g.std_stock || {};
+        forecast[r.fiid] = g.forecast || {};
+        const lapis = { out_lokal: g.out_lokal, out_export: g.out_export,
+          in_produksi: perPart[String(r.part_number || "").trim()] };
+        stok[r.fiid] = sbHitungBalance(r.end_stock, lapis, y, m) || {};
+      }
+      const plan = ppHitungPlan({
+        jumlahHari: new Date(y, m, 0).getDate(),
+        batasHari: sbHariTerakhirBerjalan(y, m),
+        bagian: rows, dp, stdStock, forecast, stok,
+      });
+      const data = { rows, plan, dp, forecast, stok };
+      this._planOtoCache = { kunci, waktu: Date.now(), data };
+      return data;
+    },
+
+    // Urutan part untuk hitungan = urutan di sheet (MASTER_PART_DEFAULT),
+    // ditambah part lain yang ada di Master Part.
+    planPartHitung() {
+      return [...new Set([
+        ...MASTER_PART_DEFAULT.map((r) => r.part_number),
+        ...this.planMasterPartRows.map((r) => r.part_number),
+      ])].filter(Boolean);
+    },
+
+    // Satu hari: plan Plan Produksi -> line -> shift.
+    planOtoHitungHari(masukan, y, m, d) {
+      const tanggal = localDateStr(new Date(y, m - 1, d));
+      const parts = this.planPartHitung();
+      const planPart = {}, pertama = {};
+      for (const r of masukan.rows) {
+        const pn = String(r.part_number || "").trim();
+        const v = masukan.plan[r.fiid] ? masukan.plan[r.fiid][d] : null;
+        if (v !== null && v !== undefined) planPart[pn] = (planPart[pn] || 0) + v;
+        if (!pertama[pn]) pertama[pn] = r;
+      }
+      const jumat = new Date(y, m - 1, d).getDay() === 5;
+      const master = {}, gap = {};
+      parts.forEach((part) => {
+        const dl = this.planPartVal(part, "default_line");
+        master[part] = { defaultLine: dl ? String(dl).trim() : "", watari: String(this.planPartVal(part, "watari") || "NO") };
+        const r = pertama[part];
+        if (!r) { gap[part] = null; return; }
+        // Delivery / Forecast yang kosong dianggap 0 (sama dengan rumus
+        // Plan Produksi). Stok kemarin yang tidak diketahui -> gap kosong,
+        // dan tanggal 1 memang tidak punya "kemarin" (sama dengan script).
+        const kirim = ppAngka(masukan.dp[r.fiid] ? masukan.dp[r.fiid][d] : null) ?? 0;
+        const fc = ppAngka(masukan.forecast[r.fiid] ? masukan.forecast[r.fiid][d] : null) ?? 0;
+        const kemarin = d > 1 ? ppAngka(masukan.stok[r.fiid] ? masukan.stok[r.fiid][d - 1] : null) : null;
+        gap[part] = prGap(kirim, kemarin, fc);
+      });
+      const kapasitas = {}, perJam = {}, capShift1 = {};
+      PLAN_LINES.forEach((l) => {
+        kapasitas[l] = this.planLineVal(l, jumat ? "kapasitas_jumat" : "kapasitas");
+        perJam[l] = this.planLineVal(l, "kapasitas_per_jam");
+        capShift1[l] = this.planLineVal(l, "kapasitas_shift1");
+      });
+      const dist = prDistribusi({ parts, lines: PLAN_LINES, master, kapasitas, perJam, plan: planPart });
+      const shift = prShift({ parts, lines: PLAN_LINES, matrix: dist.matrix, gap, capShift1 });
+      const baris = prJadiBaris(tanggal, PLAN_LINES, dist, shift);
+      baris.awal = { ...dist.planAwal };
+      return baris;
+    },
+
+    // Hasil akhir untuk planTanggal: hitungan otomatis + angka manual.
+    async planOtoSusun() {
+      const hasil = { plan: [], backlog: [], otoPlan: [], otoBacklog: [], awal: {}, manual: new Set(), manualError: "", error: "" };
+      const tgl = this.planTanggal;
+      const [y, m, d] = tgl.split("-").map(Number);
+      const manualP = supabaseClient.from("plan_result_manual")
+        .select("part_number,mesin,shift,qty").eq("tanggal", tgl);
+      let masukan = null;
+      try {
+        masukan = await this.planOtoMasukan(y, m);
+      } catch (e) {
+        hasil.error = "Plan tidak dihitung, data Plan Produksi gagal dimuat -- " + (e && e.message ? e.message : e);
+      }
+      let manual = [];
+      try {
+        const man = await manualP;
+        if (man.error) {
+          const belum = /does not exist|schema cache|relation/i.test(man.error.message || "");
+          hasil.manualError = belum
+            ? "Tabel plan_result_manual belum ada di database, jadi angka belum bisa diubah manual. Jalankan dulu SQL pembuatnya."
+            : "Gagal memuat angka manual: " + man.error.message;
+        } else manual = man.data || [];
+      } catch (e) { hasil.manualError = "Gagal memuat angka manual: " + (e && e.message ? e.message : e); }
+      if (hasil.error) return hasil;
+
+      let oto;
+      try { oto = this.planOtoHitungHari(masukan, y, m, d); }
+      catch (e) { hasil.error = "Plan tidak dihitung -- " + (e && e.message ? e.message : e); return hasil; }
+      hasil.otoPlan = oto.plan;
+      hasil.otoBacklog = oto.backlog;
+      hasil.awal = oto.awal;
+
+      const manualPlan = manual.filter((r) => r.mesin !== PLAN_KODE_BACKLOG);
+      const manualBack = manual.filter((r) => r.mesin === PLAN_KODE_BACKLOG);
+      manualPlan.forEach((r) => hasil.manual.add(r.part_number + "|" + r.mesin));
+      manualBack.forEach((r) => hasil.manual.add(r.part_number + "|" + PLAN_KODE_BACKLOG));
+      hasil.plan = oto.plan
+        .filter((r) => !hasil.manual.has(r.part_number + "|" + r.mesin))
+        .concat(manualPlan
+          .filter((r) => Number(r.qty) > 0)
+          .map((r) => ({ tanggal: tgl, part_number: r.part_number, mesin: r.mesin, shift: Number(r.shift), qty_rencana: Number(r.qty), manual: true })));
+      hasil.backlog = oto.backlog
+        .filter((r) => !hasil.manual.has(r.part_number + "|" + PLAN_KODE_BACKLOG))
+        .concat(manualBack
+          .filter((r) => Number(r.qty) > 0)
+          .map((r) => ({ tanggal: tgl, part_number: r.part_number, backlog: Number(r.qty), manual: true })));
+      return hasil;
+    },
+    // Pembanding / penanda untuk tampilan.
+    planManualCell(part, mesin) { return this.planManualSet.has(part + "|" + mesin); },
+    get planManualJumlah() { return this.planManualSet.size; },
+    planOtoTotal(part, mesin) {
+      return this.planOtoRows.filter((r) => r.part_number === part && r.mesin === mesin)
+        .reduce((a, r) => a + (Number(r.qty_rencana) || 0), 0);
+    },
+    planOtoBacklog(part) {
+      const r = this.planOtoBacklogRows.find((b) => b.part_number === part);
+      return r ? Number(r.backlog) || 0 : 0;
+    },
+    planManualTip(part, mesin) {
+      if (!this.planManualCell(part, mesin)) return "";
+      const oto = mesin === PLAN_KODE_BACKLOG ? this.planOtoBacklog(part) : this.planOtoTotal(part, mesin);
+      return "Diubah manual. Angka otomatis: " + this.planFmt(oto);
+    },
+    // Jam berjalan: muat ulang diam-diam supaya ikut berubah bila plan di
+    // PLAN PRODUKSI berubah. Dilewati saat sedang mengedit / menyimpan.
+    planOtoPantau() {
+      if (this._planOtoTimer) return;
+      this._planOtoTimer = setInterval(() => {
+        if (this.activeTab !== "plan_harian" || this.planSub !== "result") return;
+        if (this.planEditMode || this.planSaving || this.planLoading || this.planCapaOpen) return;
+        if (!this.planModeOtomatis()) return;
+        if (typeof document !== "undefined" && document.hidden) return;
+        this._planOtoCache = null;
+        this.fetchPlanHarian(true);
+      }, 120000);
     },
 
     // ---------- Kapasitas (CAPACITY) per line ----------
@@ -7535,6 +7841,11 @@ function dashboardExhaust() {
           });
           return isi;
         });
+        // Kolom kapasitas_shift1 baru ada setelah SQL-nya dijalankan. Selama
+        // belum, kolom itu dilewati supaya simpan yang lain tidak gagal;
+        // angka cadangan di kode tetap dipakai.
+        const kolomShift1Ada = this.planCapaRows.length === 0 || this.planCapaRows.some((r) => "kapasitas_shift1" in r);
+        if (!kolomShift1Ada) barisLine.forEach((b) => { delete b.kapasitas_shift1; });
         const { error: errLine } = await supabaseClient
           .from("production_capa_line")
           .upsert(barisLine, { onConflict: "mesin" });
@@ -7568,6 +7879,12 @@ function dashboardExhaust() {
         // langsung pindah, jadi hasilnya sudah kelihatan.
         this.planMsgError = false;
         this.planMsg = "";
+        if (!kolomShift1Ada) {
+          this.planMsgError = true;
+          this.planMsg = "Kapasitas Shift 1 belum bisa disimpan: kolom kapasitas_shift1 belum ada di database. Jalankan dulu SQL-nya. Selama itu angka bawaan yang dipakai.";
+        }
+        // Kapasitas berubah -> pembagian line/shift otomatis ikut berubah.
+        if (this.planModeOtomatis()) this.fetchPlanHarian(true);
         this.$nextTick(() => this.renderPlanKapasitas());
       } catch (e) {
         const pesan = (e && e.message ? e.message : String(e));
@@ -7810,7 +8127,11 @@ function dashboardExhaust() {
     },
 
     // ---------- angka mentah (tanpa format) ----------
+    // Pada tanggal otomatis, "Plan" di Hasil Hari Ini = PLAN AWAL: angka dari
+    // PLAN PRODUKSI sebelum dibagi ke line dan sebelum ada yang jadi backlog.
+    // Editan manual di sel line TIDAK mengubahnya.
     planNumPlan(part) {
+      if (this.planOtomatis) return Number(this.planAwalMap[part]) || 0;
       return this.planRows.filter((r) => r.part_number === part).reduce((a, r) => a + (Number(r.qty_rencana) || 0), 0);
     },
     planNumAct(part) {
@@ -7823,6 +8144,8 @@ function dashboardExhaust() {
       return this.planActualRows.filter((r) => r.mesin === mesin).reduce((a, r) => a + (Number(r.qty_aktual) || 0), 0);
     },
     get planTotalPlan() {
+      // Plan awal minus (stok berlebih) tidak ikut dijumlahkan.
+      if (this.planOtomatis) return Object.values(this.planAwalMap).reduce((a, v) => a + Math.max(0, Number(v) || 0), 0);
       return this.planRows.reduce((a, r) => a + (Number(r.qty_rencana) || 0), 0);
     },
     get planTotalAct() {
@@ -7836,7 +8159,7 @@ function dashboardExhaust() {
     // Plan 0 -> tidak ada target, jadi persennya tidak dihitung (null),
     // bukan 0% (yang bikin seolah-olah gagal).
     planPct(act, plan) {
-      if (!plan) return null;
+      if (!plan || plan < 0) return null;
       return Math.round((act / plan) * 100);
     },
     planPctText(act, plan) {
@@ -7883,14 +8206,16 @@ function dashboardExhaust() {
     },
     planCell(part, mesin) {
       const sum = this.planNumCellPlan(part, mesin);
-      return sum > 0 ? this.planFmt(sum) : "";
+      return sum !== 0 ? this.planFmt(sum) : "";
     },
     planRowTotal(part) {
+      if (this.planOtomatis) return this.planFmt(this.planNumPlan(part));
       const sum = this.planRows.filter((r) => r.part_number === part).reduce((a, r) => a + (Number(r.qty_rencana) || 0), 0);
       return this.planFmt(sum);
     },
+    // Total per line: angka minus (stok berlebih) TIDAK dijumlahkan.
     planColTotal(mesin) {
-      const sum = this.planRows.filter((r) => r.mesin === mesin).reduce((a, r) => a + (Number(r.qty_rencana) || 0), 0);
+      const sum = this.planRows.filter((r) => r.mesin === mesin).reduce((a, r) => a + Math.max(0, Number(r.qty_rencana) || 0), 0);
       return this.planFmt(sum);
     },
     planBacklog(part) {
@@ -7902,6 +8227,7 @@ function dashboardExhaust() {
       return sum > 0 ? this.planFmt(sum) : "0";
     },
     planGrandTotal() {
+      if (this.planOtomatis) return this.planFmt(this.planTotalPlan);
       const sum = this.planRows.reduce((a, r) => a + (Number(r.qty_rencana) || 0), 0);
       return this.planFmt(sum);
     },
@@ -7916,7 +8242,7 @@ function dashboardExhaust() {
     },
     planShiftCell(part, mesin, shift) {
       const row = this.planRows.find((r) => r.part_number === part && r.mesin === mesin && r.shift === shift);
-      return row && row.qty_rencana > 0 ? this.planFmt(row.qty_rencana) : "";
+      return row && row.qty_rencana !== 0 ? this.planFmt(row.qty_rencana) : "";
     },
     planActCell(part, mesin, shift) {
       const row = this.planActualRows.find((r) => r.part_number === part && r.mesin === mesin && r.shift === shift);
@@ -7940,9 +8266,9 @@ function dashboardExhaust() {
     // line per shift harus dijumlah sendiri dari layar.
     planShiftColTotal(mesin, shift, kind) {
       const sum = kind === "plan"
-        ? this.planRows.filter((r) => r.mesin === mesin && r.shift === shift).reduce((a, r) => a + (Number(r.qty_rencana) || 0), 0)
+        ? this.planRows.filter((r) => r.mesin === mesin && r.shift === shift).reduce((a, r) => a + Math.max(0, Number(r.qty_rencana) || 0), 0)
         : this.planActualRows.filter((r) => r.mesin === mesin && r.shift === shift).reduce((a, r) => a + (Number(r.qty_aktual) || 0), 0);
-      return sum > 0 ? this.planFmt(sum) : "";
+      return sum !== 0 ? this.planFmt(sum) : "";
     },
     planShiftGrand(shift, kind) {
       return kind === "plan"
