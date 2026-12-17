@@ -1015,6 +1015,10 @@
               <template x-if="tprError">
                 <div class="error-msg" x-text="tprError"></div>
               </template>
+              <template x-if="tprDaftarError">
+                <div class="error-msg">Daftar part default (Plan Produksi) gagal dimuat: <span x-text="tprDaftarError"></span>.
+                  Yang tampil hanya part yang ada produksinya.</div>
+              </template>
               <template x-if="tprManualError">
                 <div class="error-msg">Koreksi manual belum bisa dipakai: <span x-text="tprManualError"></span>
                   (tabel <b>total_produksi_manual</b> belum dibuat?). Yang tampil adalah angka asli aplikasi.</div>
@@ -1070,7 +1074,7 @@
                 </table>
               </div>
               <p class="hint" style="margin-top:10px;" x-show="!tprLoading && tprRows.length > 0">
-                Jumlah produksi nyata dari data produksi (hari produksi mulai 07:00), line E-02 sampai E-07;
+                Daftar part mengikuti subs PLAN PRODUKSI. Jumlah produksi nyata dari data produksi (hari produksi mulai 07:00), line E-02 sampai E-07;
                 part dengan kode 2 huruf atau kurang diabaikan. Angka ini dipakai oleh IN ( Produksi ) di DATA IN &amp; OUT.
                 <template x-if="tprBisaEdit"><span>Angka bisa <b>diketik langsung</b> (admin/leader): tersimpan
                   sebagai koreksi dan tampil <b style="color:#c2410c;">oranye</b>; data asli aplikasi tidak berubah.
@@ -1390,6 +1394,7 @@ function perencanaanPage() {
     tprLoading: false,
     tprError: "",
     tprManualError: "",
+    tprDaftarError: "",
     _tprSeq: 0,
 
     fcHariKerja: "",      // satu angka untuk sebulan
@@ -2235,14 +2240,28 @@ function perencanaanPage() {
       try {
         // Sumber yang SAMA dengan IN ( Produksi ) di DATA IN & OUT (sbAmbilProduksi),
         // sudah termasuk koreksi manual.
-        const res = await sbAmbilProduksi(supabaseClient, this.tprYear, this.tprMonth,
-          this.tprLine ? [this.tprLine] : null);
+        const periode = this.tprYear + "-" + String(this.tprMonth).padStart(2, "0") + "-01";
+        const [res, daftar] = await Promise.all([
+          sbAmbilProduksi(supabaseClient, this.tprYear, this.tprMonth, this.tprLine ? [this.tprLine] : null),
+          // Daftar part DEFAULT = sama dengan subs PLAN PRODUKSI (urutan yang sama)
+          supabaseClient.from("forecast_part_bulanan").select("part_number,urutan")
+            .eq("periode", periode).order("urutan", { ascending: true }),
+        ]);
         if (seq !== this._tprSeq) return;
         if (res.error) throw res.error;
         const agg = res.data || {}, asli = res.asli || {}, manual = res.manual || {};
         this.tprManualError = res.manualError || "";
-        this.tprRows = Object.keys(agg).sort().map((pn) => ({
-          part_number: pn, days: { ...agg[pn] }, asli: asli[pn] || {}, manual: { ...(manual[pn] || {}) },
+        this.tprDaftarError = daftar.error ? daftar.error.message : "";
+        const urut = [], sudah = {};
+        for (const r of (daftar.data || [])) {
+          const pn = String(r.part_number || "").trim();
+          if (pn && !sudah[pn]) { sudah[pn] = true; urut.push(pn); }
+        }
+        // part yang ada produksinya tetapi tidak ada di daftar default tetap ditampilkan (di bawah),
+        // supaya total tidak pernah kehilangan angka produksi
+        Object.keys(agg).sort().forEach((pn) => { if (!sudah[pn]) { sudah[pn] = true; urut.push(pn); } });
+        this.tprRows = urut.map((pn) => ({
+          part_number: pn, days: { ...(agg[pn] || {}) }, asli: asli[pn] || {}, manual: { ...(manual[pn] || {}) },
         }));
       } catch (e) {
         if (seq !== this._tprSeq) return;

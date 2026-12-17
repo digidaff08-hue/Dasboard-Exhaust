@@ -5,7 +5,7 @@
 // ini cuma men-cache HTML/CSS/JS-nya, bukan data produksi.
 // =========================================================
 // Naikkan versi ini tiap ada perubahan besar supaya cache lama dibuang.
-const CACHE_NAME = "v402-total-produksi-manual";
+const CACHE_NAME = "v403-total-produksi-default-part";
 
 const SHELL_FILES = [
   "/login.html",
