@@ -180,10 +180,32 @@ async function sbAmbilDeliveryPlan(client, daftarFiid, mulai, sampai) {
  *
  * @returns {{data: object|null, error: *}} data = { part_number: { d: qty } }
  */
-async function sbAmbilProduksi(client, tahun, bulan) {
+// Jumlah produksi nyata per part per hari, dari production_log.
+//
+// INI SATU-SATUNYA sumber angka produksi: subs TOTAL PRODUKSI memakainya
+// langsung, dan IN ( Produksi ) di DATA IN & OUT (juga ACT PROD di
+// Control Delivery dan Plan Produksi) mengambil dari sini juga -- jadi
+// angkanya pasti sama dengan Total Produksi.
+//
+// Aturan (sama dengan Total Produksi di Data Mentah):
+//   - hanya line E-02 .. E-07 (atau `lines` bila diberikan)
+//   - hari produksi mulai 07:00 WIB
+//   - kode part 2 karakter atau kurang diabaikan
+//
+// KOREKSI MANUAL (tabel total_produksi_manual): angka yang diketik di
+// subs TOTAL PRODUKSI menggantikan jumlah dari data aplikasi pada
+// part + tanggal itu. production_log tidak diubah. Koreksi hanya dipakai
+// bila semua line diminta (lines kosong): angka satu line saja tidak
+// boleh ditimpa angka gabungan semua line.
+//
+// Hasil: { data: {pn:{tgl:qty}} (sudah dikoreksi), asli: {...} (sebelum
+// dikoreksi), manual: {pn:{tgl:qty}}, manualError: pesan | null, error }
+const SB_LINES_PRODUKSI = ["E-02", "E-03", "E-04", "E-05", "E-06", "E-07"];
+async function sbAmbilProduksi(client, tahun, bulan, lines) {
   if (typeof pjHariProduksiDariWaktu !== "function") {
     return { data: null, error: { message: "assets/produksi-join.js belum ter-update." } };
   }
+  const daftarLine = lines && lines.length ? lines : SB_LINES_PRODUKSI;
   const awal  = new Date(tahun, bulan - 1, 1, 7, 0, 0).toISOString();
   const akhir = new Date(tahun, bulan,     1, 7, 0, 0).toISOString();
   const UKURAN = 1000, BATAS = 200;
@@ -193,14 +215,16 @@ async function sbAmbilProduksi(client, tahun, bulan) {
     const { data, error } = await client
       .from("production_log")
       .select("part_number,qty,waktu_awal")
+      .in("mesin", daftarLine)
       .gte("waktu_awal", awal).lt("waktu_awal", akhir)
       .order("waktu_awal", { ascending: true })
+      .order("id", { ascending: true })        // urutan stabil antar halaman
       .range(dari, dari + UKURAN - 1);
     if (error) return { data: null, error };
     const potongan = data || [];
     for (const r of potongan) {
       const pn = String(r.part_number || "").trim();
-      if (!pn) continue;
+      if (pn.length <= 2) continue;            // kosong / kode pendek
       const q = Number(r.qty);
       if (!Number.isFinite(q) || q === 0) continue;
       const hari = pjHariProduksiDariWaktu(r.waktu_awal);
@@ -210,5 +234,35 @@ async function sbAmbilProduksi(client, tahun, bulan) {
     }
     if (potongan.length < UKURAN) break;
   }
-  return { data: hasil, error: null };
+  // ---- koreksi manual ----
+  const asli = JSON.parse(JSON.stringify(hasil));
+  const manual = {};
+  let manualError = null;
+  if (!(lines && lines.length)) {
+    const mulai = tahun + "-" + String(bulan).padStart(2, "0") + "-01";
+    const sampai = new Date(tahun, bulan, 0);
+    const akhirTgl = tahun + "-" + String(bulan).padStart(2, "0") + "-" + String(sampai.getDate()).padStart(2, "0");
+    for (let putaran = 0; putaran < BATAS; putaran++) {
+      const dari = putaran * UKURAN;
+      const { data, error } = await client
+        .from("total_produksi_manual")
+        .select("part_number,tanggal,qty")
+        .gte("tanggal", mulai).lte("tanggal", akhirTgl)
+        .order("part_number", { ascending: true }).order("tanggal", { ascending: true })
+        .range(dari, dari + UKURAN - 1);
+      if (error) { manualError = error.message; break; }   // tabel belum dibuat -> angka asli saja
+      const potongan = data || [];
+      for (const r of potongan) {
+        const pn = String(r.part_number || "").trim();
+        const q = Number(r.qty);
+        if (!pn || !Number.isFinite(q)) continue;
+        const d = Number(String(r.tanggal).slice(8, 10));
+        (manual[pn] || (manual[pn] = {}))[d] = q;
+        (hasil[pn] || (hasil[pn] = {}))[d] = q;
+      }
+      if (potongan.length < UKURAN) break;
+    }
+    if (manualError) for (const pn of Object.keys(manual)) delete manual[pn];
+  }
+  return { data: hasil, asli, manual, manualError, error: null };
 }

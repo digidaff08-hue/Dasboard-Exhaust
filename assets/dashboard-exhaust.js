@@ -6485,33 +6485,33 @@ function dashboardExhaust() {
       const th = this.cdYear, bl = this.cdMonth;
       const akhir = CSW_TGL(th, bl, new Date(th, bl, 0).getDate());
 
-      // Lapis harian dan produksi diambil lewat assets/stock-balance.js
-      // -- berkas yang sama yang dipakai tabel DATA IN & OUT dan grafik,
-      // jadi angkanya tidak bisa berbeda antar halaman.
+      // Rencana kirim (subs Delivery Plan) dan produksi diambil lewat
+      // assets/stock-balance.js -- berkas yang sama yang dipakai grafik
+      // dan DATA IN & OUT, jadi angkanya tidak bisa berbeda antar halaman.
       const [bulanan, harian, produksi] = await Promise.all([
         supabaseClient.from("forecast_part_bulanan")
           .select("fiid,part_number,total_forecast,order_per_day,urutan")
           .eq("periode", periode)
           .order("urutan", { ascending: true }),
-        sbAmbilHarian(supabaseClient, ["out_lokal", "out_export"], periode, akhir),
+        sbAmbilDeliveryPlan(supabaseClient, null, periode, akhir),
         sbAmbilProduksi(supabaseClient, th, bl),
       ]);
       this.cdLoading = false;
 
       if (bulanan.error) {
-        this.cdRows = []; this.cdBaris = []; this.cdGrid = {}; this.cdProd = {};
+        this.cdRows = []; this.cdBaris = []; this.cdRencana = {}; this.cdProd = {};
         this.cdError = "Gagal memuat daftar part: " + bulanan.error.message;
         return;
       }
       // Satu sumber gagal bukan alasan mengosongkan seluruh tabel, tapi
       // harus disebut -- bukan dibiarkan terlihat seperti "tidak ada data".
       const rusak = [];
-      if (harian.error) rusak.push("OUT Delivery: " + harian.error.message);
+      if (harian.error) rusak.push("Delivery Plan: " + harian.error.message);
       if (produksi.error) rusak.push("IN Produksi: " + produksi.error.message);
       this.cdError = rusak.length ? rusak.join(" | ") + " -- sisanya tetap ditampilkan." : "";
 
       this.cdRows = bulanan.data || [];
-      this.cdGrid = harian.error ? {} : (harian.data || {});
+      this.cdRencana = harian.error ? {} : (harian.data || {});
       this.cdProd = produksi.error ? {} : (produksi.data || {});
       this.cdSusunBaris();
       this.cdSudahMuat = periode;
@@ -6519,23 +6519,20 @@ function dashboardExhaust() {
     },
 
     // ---------- angka harian ----------
-    // PLAN DELV = OUT Delivery Lokal + OUT Delivery Export. Part yang
-    // tidak mengekspor tidak punya lapis export, jadi hasilnya lokal
-    // saja -- tidak perlu daftar part ekspor tersendiri di sini.
+    // PLAN DELV = angka subs DELIVERY PLAN (Perencanaan Produksi), tabel
+    // delivery_plan, dikunci lewat FIID (kolom `uniq`). Satu angka per
+    // part per tanggal -- tidak lagi OUT Lokal + OUT Export.
     //
-    // Kosong tetap kosong: kalau DUA-DUANYA tidak ada angkanya, selnya
-    // dibiarkan kosong, bukan ditulis 0. Nol berarti "tidak ada kiriman
-    // hari itu", kosong berarti "belum diisi" -- dua hal yang beda.
+    // Kosong tetap kosong: tanggal yang tidak ada barisnya, atau barisnya
+    // tanpa angka, dibiarkan kosong, bukan ditulis 0. Nol berarti "tidak
+    // ada kiriman hari itu", kosong berarti "belum diisi".
     cdPlan(fiid, d) {
-      const p = this.cdGrid[fiid];
+      const p = this.cdRencana[fiid];
       if (!p) return null;
-      let jumlah = 0, ada = false;
-      for (const lapis of ["out_lokal", "out_export"]) {
-        const v = p[lapis] ? p[lapis][d] : undefined;
-        const n = Number(v);
-        if (v !== undefined && v !== null && Number.isFinite(n)) { jumlah += n; ada = true; }
-      }
-      return ada ? jumlah : null;
+      const v = p[d];
+      if (v === undefined || v === null || v === "") return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
     },
     // ACT PROD = IN ( Produksi ), dicocokkan lewat PART NUMBER karena
     // production_log tidak menyimpan FIID. Aturan kosong/nol-nya diambil
@@ -6546,6 +6543,92 @@ function dashboardExhaust() {
       const v = isi ? isi[d] : undefined;
       return sbNilaiIn(v, this.cdYear, this.cdMonth, d);
     },
+    // ---------- kolom WEEK ----------
+    // Minggu = MINGGU KALENDER, Senin sampai Minggu. Minggu I berisi
+    // tanggal 1 sampai Minggu pertama, jadi bisa pendek.
+    //   Desember 2026 (tgl 1 = Selasa): I = 1-6, II = 7-13, III = 14-20,
+    //   IV = 21-27, V = 28-31.
+    //
+    // Jumlah kolom ikut bulannya: kebanyakan bulan jatuh ke lima minggu,
+    // tapi bulan yang mulai Jumat/Sabtu/Minggu (dan panjang) bisa jatuh
+    // ke ENAM -- November 2026 mulai Minggu, jadi I = 1 saja dan VI = 30.
+    // Kolom keenam hanya muncul pada bulan yang memang membutuhkannya,
+    // jadi tidak ada hari yang digabung atau dibuang.
+    cdGeserAwal() {
+      // 0 = Senin ... 6 = Minggu, untuk tanggal 1
+      return (new Date(this.cdYear, this.cdMonth - 1, 1).getDay() + 6) % 7;
+    },
+    get cdWeekNama() {
+      const n = this.cdDays.length;
+      const jml = Math.ceil((n + this.cdGeserAwal()) / 7);
+      return ["I", "II", "III", "IV", "V", "VI"].slice(0, jml);
+    },
+    cdHariMinggu(w) {
+      const n = this.cdDays.length;
+      const mulai = Math.max(1, w * 7 - this.cdGeserAwal() + 1);
+      const selesai = Math.min(w * 7 - this.cdGeserAwal() + 7, n);
+      const out = [];
+      for (let d = mulai; d <= selesai; d++) out.push(d);
+      return out;
+    },
+    // Dua-duanya dari PLAN DELV, bukan dari sumber lain: kolom WEEK
+    // adalah ringkasan kolom tanggal di sebelah kanannya.
+    cdWeekAngka(fiid, w) {
+      let jumlah = 0, isi = 0, bagi = 0;
+      for (const d of this.cdHariMinggu(w)) {
+        const v = this.cdPlan(fiid, d);
+        if (v === null) continue;
+        jumlah += v; isi++;
+        // Pembagi Rata: hanya hari yang ADA ANGKANYA. Hari kosong maupun
+        // bernilai 0 dianggap tidak ada kiriman dan tidak ikut membagi.
+        // (0 tetap ikut menjumlah -- tambah 0 tidak mengubah Total.)
+        if (v !== 0) bagi++;
+      }
+      return { jumlah, isi, bagi };
+    },
+    // Rata dibulatkan ke bilangan bulat (satuan pcs).
+    cdRataTeks(jumlah, bagi) {
+      if (!bagi) return "0";   // ada data tapi semuanya 0 -> Rata 0, bukan kosong
+      return Math.round(jumlah / bagi).toLocaleString("en-US");
+    },
+    // Minggu yang BELUM DIMULAI dikosongkan seluruhnya (Total maupun
+    // Rata, termasuk baris TOTAL bawah). Patokannya hari pertama minggu
+    // itu sudah tiba atau belum, dengan batas jam 07:00 yang sama dengan
+    // "hari sudah berjalan" di tempat lain (sbHariSudahJalan). Minggu
+    // yang sedang berjalan tampil utuh; bulan yang sudah lewat tampil
+    // semua; bulan yang belum tiba kosong semua.
+    cdWeekSudahMulai(w) {
+      const hari = this.cdHariMinggu(w);
+      if (!hari.length) return false;
+      return sbHariSudahJalan(this.cdYear, this.cdMonth, hari[0]);
+    },
+    cdWeekTeks(b, w) {
+      if (!this.cdWeekSudahMulai(w)) return "";
+      const r = this.cdWeekAngka(b.fiid, w);
+      if (!r.isi) return "";
+      if (b.lapisKunci === "total") return r.jumlah.toLocaleString("en-US");
+      return this.cdRataTeks(r.jumlah, r.bagi);
+    },
+    // Baris TOTAL di bawah: jumlah semua part. Pembagi Rata dihitung per
+    // HARI (bukan per sel hari x part), dengan aturan libur yang sama.
+    cdWeekJumlah(w, lapis) {
+      if (!this.cdWeekSudahMulai(w)) return "";
+      let jumlah = 0, bagi = 0, hariIsi = 0;
+      for (const d of this.cdHariMinggu(w)) {
+        let sehari = 0, ada = false;
+        for (const r of this.cdRows) {
+          const v = this.cdPlan(r.fiid, d);
+          if (v !== null) { sehari += v; ada = true; }
+        }
+        if (!ada) continue;
+        jumlah += sehari; hariIsi++;
+        if (sehari !== 0) bagi++;
+      }
+      if (!hariIsi) return "";
+      if (lapis === "total") return jumlah.toLocaleString("en-US");
+      return this.cdRataTeks(jumlah, bagi);
+    },
+
     // Warna sel ACT PROD: hijau kalau melampaui rencana kirim, merah
     // kalau kurang.
     //
@@ -6635,7 +6718,7 @@ function dashboardExhaust() {
     cdYear: new Date().getFullYear(),
     cdRows: [],
     cdBaris: [],           // daftar datar: satu baris = satu simpul
-    cdGrid: {},            // { fiid: { out_lokal|out_export: { tgl: qty } } }
+    cdRencana: {},         // { fiid: { tgl: qty } } dari delivery_plan
     cdProd: {},            // { part_number: { tgl: qty } }
     cdLoading: false,
     cdError: "",
@@ -6644,7 +6727,6 @@ function dashboardExhaust() {
       { kunci: "total", nama: "Total" },
       { kunci: "rata", nama: "Rata" },
     ],
-    CD_WEEK: ["I", "II", "III", "IV", "V"],
 
     cswSudahMuat: "",      // periode yang terakhir berhasil dimuat
     cswPeriodeKini: "",    // periode yang sedang ditampilkan (reaktif)

@@ -106,7 +106,7 @@
      dipakai halaman Perencanaan Produksi, supaya tabel DATA IN & OUT dan
      grafik CONTROL STOCK di bawah tidak bisa berselisih angka. -->
 <script src="assets/produksi-join.js?v=20261208a"></script>
-<script src="assets/stock-balance.js?v=20261212a"></script>
+<script src="assets/stock-balance.js?v=20261216c"></script>
 <script src="assets/realtime.js"></script>
 </head>
 <body>
@@ -1663,7 +1663,7 @@
                     <th rowspan="2" class="cd-l4">PART NO</th>
                     <th colspan="2" class="cd-grup">FORECAST</th>
                     <th rowspan="2" class="cd-lapis"></th>
-                    <th colspan="5" class="cd-grup">WEEK ( pcs )</th>
+                    <th :colspan="cdWeekNama.length" class="cd-grup">WEEK ( pcs )</th>
                     <th rowspan="2" class="cd-tot">TOTAL</th>
                     <th rowspan="2" class="cd-pst">%</th>
                     <template x-for="d in cdDays" :key="'cd-h-'+d">
@@ -1675,7 +1675,7 @@
                   <tr>
                     <th class="cd-sub">MONTH</th>
                     <th class="cd-sub">DAY</th>
-                    <template x-for="w in CD_WEEK" :key="'cd-w-'+w">
+                    <template x-for="w in cdWeekNama" :key="'cd-w-'+w">
                       <th class="cd-sub" x-text="w"></th>
                     </template>
                     <template x-for="d in cdDays" :key="'cd-s-'+d">
@@ -1717,8 +1717,8 @@
                             x-text="cdAngka(b.fc_day)"></td>
                       </template>
                       <td class="cd-lapis" x-text="b.lapisNama"></td>
-                      <template x-for="w in CD_WEEK" :key="b.kunci+'-w-'+w">
-                        <td class="cd-sel"></td>
+                      <template x-for="(w, wi) in cdWeekNama" :key="b.kunci+'-w-'+w">
+                        <td class="cd-sel cd-angka cd-week" x-text="cdWeekTeks(b, wi)"></td>
                       </template>
                       <td class="cd-tot"></td>
                       <td class="cd-pst"></td>
@@ -1745,8 +1745,8 @@
                     <td class="cd-sel cd-angka" x-text="cdJumlah('total_forecast')"></td>
                     <td class="cd-sel cd-angka" x-text="cdJumlah('order_per_day')"></td>
                     <td class="cd-lapis"></td>
-                    <template x-for="w in CD_WEEK" :key="'cd-jw-'+w">
-                      <td class="cd-sel"></td>
+                    <template x-for="(w, wi) in cdWeekNama" :key="'cd-jw-'+w">
+                      <td class="cd-sel cd-angka cd-week" x-text="cdWeekJumlah(wi, 'total')"></td>
                     </template>
                     <td class="cd-tot"></td>
                     <td class="cd-pst"></td>
@@ -1766,9 +1766,8 @@
             </div>
 
             <p class="hint" style="margin-top:10px;" x-show="cdBaris.length > 0">
-              <b>PLAN DELV</b> = OUT Delivery Lokal + Export, <b>ACT PROD</b> = IN ( Produksi ).
-              Semuanya dibaca dari sumber yang sama dengan <b>DATA IN &amp; OUT</b>, bukan
-              disalin. Baris <b>Rata</b> belum diisi &mdash; aturannya belum ditentukan.
+              <b>PLAN DELV</b> = subs <b>Delivery Plan</b> (Perencanaan Produksi), <b>ACT PROD</b> = IN ( Produksi ) di
+              <b>DATA IN &amp; OUT</b>. Dibaca langsung dari sumbernya, bukan disalin. Kolom <b>WEEK</b> meringkas <b>PLAN DELV</b> per minggu kalender (Senin&ndash;Minggu; minggu I dimulai dari tanggal 1); baris <b>Rata</b> = total &divide; jumlah hari yang ada angkanya (hari kosong atau 0 tidak ikut dihitung).
             </p>
           </div>
         </template>
