@@ -306,6 +306,54 @@
   #dlv-panel .fc-table tr.dlv-jumlah > td.fc-sel { font-size: 0.5rem; letter-spacing: -0.02em; }
   [data-theme="dark"] #dlv-panel .fc-table tr.dlv-jumlah > td { background: var(--card, #1e293b); }
 
+
+  /* PLAN PRODUKSI: empat kolom keterangan (LINE, FII ID, PART NO,
+     CAPACITY LINE), sisanya kolom tanggal yang membagi lebar sama rata
+     -- dipasang muat satu layar seperti DELIVERY LOKAL & EXPORT. */
+  #plp-panel .pv-table { width: 100%; min-width: 0; table-layout: fixed; }
+  #plp-panel .fc-wrap { overflow-x: hidden; }
+  #plp-panel .plp-k1 { width: 54px; }
+  #plp-panel .plp-k2 { width: 66px; }
+  #plp-panel .plp-k3 { width: 104px; }
+  #plp-panel .plp-k4 { width: 76px; }
+  #plp-panel .plp-info { padding: 6px 4px; font-size: 0.625rem; overflow: hidden;
+    text-overflow: ellipsis; text-align: center; background: var(--panel); }
+  #plp-panel td.plp-capa { padding: 0; }
+  #plp-panel td.plp-nol { color: var(--muted); }
+  #plp-panel td.plp-min { color: #c0392b; }
+  /* TOTAL PRODUKSI -- hasil produksi nyata per part per hari (production_log) */
+  #tpr-panel .tpr-wrap { flex: 1 1 0; min-height: 160px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+  #tpr-panel .tpr-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+  #tpr-panel .tpr-table th { background: var(--panel-2); color: var(--muted); font-weight: 700; font-size: .69rem;
+    text-transform: uppercase; letter-spacing: .04em; padding: 7px 5px; text-align: center; white-space: nowrap;
+    border-bottom: 2px solid var(--border); position: sticky; top: 0; z-index: 2; }
+  #tpr-panel .tpr-table td { padding: 6px 5px; border-bottom: 1px solid var(--border); text-align: center; white-space: nowrap; }
+  #tpr-panel .tpr-table th.tpr-k, #tpr-panel .tpr-table td.tpr-k { position: sticky; left: 0; z-index: 3; min-width: 130px;
+    background: var(--panel); font-weight: 600; border-right: 2px solid var(--border); }
+  #tpr-panel .tpr-table th.tpr-k { background: var(--panel-2); z-index: 4; }
+  #tpr-panel .tpr-table th.tpr-total, #tpr-panel .tpr-table td.tpr-total { font-weight: 700; color: var(--primary); border-left: 2px solid var(--border); }
+  #tpr-panel .tpr-table th.tpr-hari-ini { background: color-mix(in srgb, var(--primary) 15%, var(--panel-2)); color: var(--primary); }
+  #tpr-panel .tpr-table td.tpr-hari-ini { background: color-mix(in srgb, var(--primary) 5%, var(--panel)); }
+  #tpr-panel .tpr-in { width: 100%; min-width: 38px; max-width: 54px; box-sizing: border-box; text-align: center; font: inherit;
+    border: 1px solid transparent; background: transparent; padding: 2px 1px; border-radius: 4px; color: inherit; }
+  #tpr-panel .tpr-in:hover { border-color: var(--border); }
+  #tpr-panel .tpr-in:focus { outline: none; border-color: var(--primary); background: var(--panel); }
+  #tpr-panel td.tpr-manual, #tpr-panel td.tpr-manual .tpr-in { color: #c2410c; font-weight: 700; }
+  #tpr-panel td.tpr-manual { background: color-mix(in srgb, #f59e0b 14%, var(--panel)); }
+  #tpr-panel .tpr-table tfoot td { font-weight: 700; background: var(--panel-2); border-top: 2px solid var(--border); position: sticky; bottom: 0; z-index: 2; }
+  #tpr-panel .tpr-table tfoot td.tpr-k { z-index: 4; }
+
+  #plp-panel .plp-capa-input { text-align: center; font-size: 0.6875rem !important;
+    padding: 6px 4px !important; font-weight: 600; }
+  #plp-panel .plp-info.mono-kiri { text-align: left; padding-left: 6px; }
+  #plp-panel thead th.plp-info { background: var(--panel-2); font-weight: 600;
+    white-space: normal; line-height: 1.15; }
+  #plp-panel .fc-table thead th.csk-tgl,
+  #plp-panel .fc-table td.fc-sel {
+    min-width: 0; width: auto; padding: 4px 1px; font-size: 0.625rem;
+    text-align: center; overflow: hidden;
+  }
+
   /* Kode FIID kedua (baris ekspor) ditumpuk di bawah yang pertama, bukan
      di sampingnya -- kolomnya cuma 46px, bersebelahan pasti terpotong. */
   #csk-panel .pv-table .pv-sticky-1 .csk-fiid-eks {
@@ -413,7 +461,8 @@
      Mentah. Diambil dari berkas yang sama supaya tidak ada dua versi
      aturan yang diam-diam berbeda. -->
 <script src="assets/produksi-join.js?v=20261208a"></script>
-<script src="assets/stock-balance.js?v=20261212a"></script>
+<script src="assets/stock-balance.js?v=20261216c"></script>
+<script src="assets/plan-produksi.js?v=20261216a"></script>
 </head>
 <body>
 
@@ -842,6 +891,197 @@
           </div>
         </template>
 
+        <!-- PLAN PRODUKSI -- KERANGKA. Line, Capacity Line dan angka
+             plan harian menyusul: sumber kapasitas (Data Capa) belum ada
+             di database, dan aturan hitungnya belum diterapkan. -->
+        <template x-if="activeTab === 'planproduksi'">
+          <div x-init="plpPasTinggi()" @resize.window="plpPasTinggi()">
+            <div class="panel fc-penuh" id="plp-panel">
+              <p class="panel-title">PLAN PRODUKSI</p>
+
+              <div class="form-grid">
+                <div class="field"><label>Bulan</label>
+                  <select x-model.number="plpMonth" @change="fetchPlanProduksi()">
+                    <template x-for="(nm, i) in BULAN_LABELS" :key="'plp-bln-'+i">
+                      <option :value="i+1" :selected="(i+1) === plpMonth" x-text="nm"></option>
+                    </template>
+                  </select>
+                </div>
+                <div class="field"><label>Tahun</label>
+                  <select x-model.number="plpYear" @change="fetchPlanProduksi()">
+                    <template x-for="y in tahunOptions" :key="'plp-thn-'+y">
+                      <option :value="y" :selected="y === plpYear" x-text="y"></option>
+                    </template>
+                  </select>
+                </div>
+              </div>
+
+              <p class="empty-state" x-show="plpLoading">Memuat data...</p>
+              <template x-if="plpError">
+                <div class="error-msg" x-text="plpError"></div>
+              </template>
+              <template x-if="plpCapaError">
+                <div class="error-msg" x-text="plpCapaError"></div>
+              </template>
+              <template x-if="plpDataError">
+                <div class="error-msg" x-text="plpDataError"></div>
+              </template>
+              <template x-if="!plpLoading && !plpError && plpRows.length === 0">
+                <p class="empty-state">Belum ada daftar part untuk bulan ini (diambil dari tab <b>Forecast</b>).</p>
+              </template>
+
+              <div class="pv-wrap fc-wrap" x-show="!plpLoading && plpRows.length > 0">
+                <table class="pv-table fc-table">
+                  <thead>
+                    <tr>
+                      <th class="plp-info plp-k1">LINE</th>
+                      <th class="plp-info plp-k2">FII ID</th>
+                      <th class="plp-info plp-k3">PART NO</th>
+                      <th class="plp-info plp-k4">CAPACITY LINE</th>
+                      <template x-for="d in plpDays" :key="'plp-h-'+d">
+                        <th class="mono csk-tgl" :class="plpHariKerjaTgl(d) ? '' : 'fc-libur'" x-text="d"></th>
+                      </template>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <template x-for="r in plpRows" :key="'plp-r-'+r.fiid">
+                      <tr>
+                        <td class="plp-info"></td>
+                        <td class="plp-info mono" x-text="r.fiid"></td>
+                        <td class="plp-info mono mono-kiri" x-text="r.part_number || '-'"></td>
+                        <td class="plp-info plp-capa">
+                          <input type="text" inputmode="numeric" class="pv-cell-input plp-capa-input"
+                                 :disabled="!isLeaderOrAdmin()"
+                                 :value="plpCapa[r.fiid] || ''"
+                                 @input="plpCapa[r.fiid] = dpSanitize($event.target.value); $event.target.value = plpCapa[r.fiid]"
+                                 @change="plpSimpanCapa(r.fiid)"
+                                 @keydown.enter.prevent="$event.target.blur()">
+                        </td>
+                        <template x-for="d in plpDays" :key="'plp-c-'+r.fiid+'-'+d">
+                          <td class="mono fc-sel" :class="[plpHariKerjaTgl(d) ? '' : 'fc-libur', plpTeks(r.fiid, d) === '0' ? 'plp-nol' : (plpTeks(r.fiid, d).charAt(0) === '-' ? 'plp-min' : '')]"
+                              x-text="plpTeks(r.fiid, d)"></td>
+                        </template>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+
+              <p class="hint" style="margin-top:10px;" x-show="!plpLoading && plpRows.length > 0">
+                <b>Plan</b> = Delivery + Std Stock &minus; stok acuan, ditambah buffer dari Delivery 3 hari
+                ke depan (dibanding Forecast), lalu dibulatkan ke atas ke kelipatan <b>SPQ</b>. Stok acuan
+                tanggal 1 = END STOCK, berikutnya = Balance hari sebelumnya. Angka <b>minus</b> (merah) berarti stok
+                sudah melebihi kebutuhan. Tampil sampai besok. <b>Capacity Line</b> diketik manual dan langsung tersimpan;
+                berlaku untuk semua bulan.
+              </p>
+            </div>
+          </div>
+        </template>
+
+        <!-- TOTAL PRODUKSI -- hasil produksi nyata (production_log), per part per hari.
+             Sama dengan Total Produksi di Data Mentah, supaya bisa dicocokkan. -->
+        <template x-if="activeTab === 'totalproduksi'">
+          <div x-init="tprPasTinggi()" @resize.window="tprPasTinggi()">
+            <div class="panel fc-penuh" id="tpr-panel">
+              <p class="panel-title">TOTAL PRODUKSI</p>
+
+              <div class="form-grid">
+                <div class="field"><label>Bulan</label>
+                  <select x-model.number="tprMonth" @change="fetchTotalProduksi()">
+                    <template x-for="(nm, i) in BULAN_LABELS" :key="'tpr-bln-'+i">
+                      <option :value="i+1" :selected="(i+1) === tprMonth" x-text="nm"></option>
+                    </template>
+                  </select>
+                </div>
+                <div class="field"><label>Tahun</label>
+                  <select x-model.number="tprYear" @change="fetchTotalProduksi()">
+                    <template x-for="y in tahunOptions" :key="'tpr-thn-'+y">
+                      <option :value="y" :selected="y === tprYear" x-text="y"></option>
+                    </template>
+                  </select>
+                </div>
+                <div class="field"><label>Line</label>
+                  <select x-model="tprLine" @change="fetchTotalProduksi()">
+                    <option value="">Semua Line</option>
+                    <template x-for="ln in TPR_LINES" :key="'tpr-ln-'+ln"><option :value="ln" :selected="ln === tprLine" x-text="ln"></option></template>
+                  </select>
+                </div>
+                <div class="field"><label>&nbsp;</label>
+                  <button type="button" class="btn-secondary" @click="tprExport()" :disabled="tprLoading || tprRows.length === 0">Export Excel</button>
+                </div>
+              </div>
+
+              <p class="empty-state" x-show="tprLoading">Memuat data...</p>
+              <template x-if="tprError">
+                <div class="error-msg" x-text="tprError"></div>
+              </template>
+              <template x-if="tprManualError">
+                <div class="error-msg">Koreksi manual belum bisa dipakai: <span x-text="tprManualError"></span>
+                  (tabel <b>total_produksi_manual</b> belum dibuat?). Yang tampil adalah angka asli aplikasi.</div>
+              </template>
+              <template x-if="!tprLoading && !tprError && tprRows.length === 0">
+                <p class="empty-state">Tidak ada data produksi untuk bulan ini.</p>
+              </template>
+
+              <p class="hint" style="margin:0 0 6px;" x-show="!tprLoading && tprRows.length > 0">
+                <b x-text="tprRows.length"></b> part number
+              </p>
+              <div class="tpr-wrap" x-show="!tprLoading && tprRows.length > 0">
+                <table class="tpr-table">
+                  <thead>
+                    <tr>
+                      <th class="tpr-k">Part No</th>
+                      <template x-for="d in tprDays" :key="'tpr-h-'+d">
+                        <th :class="tprHariIni(d) ? 'tpr-hari-ini' : ''" x-text="d"></th>
+                      </template>
+                      <th class="tpr-total">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <template x-for="row in tprRows" :key="'tpr-r-'+row.part_number">
+                      <tr>
+                        <td class="tpr-k" x-text="row.part_number"></td>
+                        <template x-for="d in tprDays" :key="'tpr-c-'+row.part_number+'-'+d">
+                          <td :class="[tprHariIni(d) ? 'tpr-hari-ini' : '', tprAdaManual(row, d) ? 'tpr-manual' : '']"
+                              :title="tprAdaManual(row, d) ? 'Diubah manual. Angka asli aplikasi: ' + (row.asli[d] || 0) : ''">
+                            <template x-if="tprBisaEdit">
+                              <input type="text" inputmode="numeric" class="tpr-in"
+                                     :value="tprTeks(row, d)"
+                                     @input="$event.target.value = dpSanitize($event.target.value)"
+                                     @change="tprSimpan(row, d, $event.target)"
+                                     @keydown.enter.prevent="$event.target.blur()">
+                            </template>
+                            <template x-if="!tprBisaEdit"><span x-text="tprTeks(row, d)"></span></template>
+                          </td>
+                        </template>
+                        <td class="tpr-total" x-text="tprTotalRow(row)"></td>
+                      </tr>
+                    </template>
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td class="tpr-k">TOTAL</td>
+                      <template x-for="d in tprDays" :key="'tpr-f-'+d">
+                        <td :class="tprHariIni(d) ? 'tpr-hari-ini' : ''" x-text="tprHariTotal(d) || ''"></td>
+                      </template>
+                      <td class="tpr-total" x-text="tprGrandTotal"></td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+              <p class="hint" style="margin-top:10px;" x-show="!tprLoading && tprRows.length > 0">
+                Jumlah produksi nyata dari data produksi (hari produksi mulai 07:00), line E-02 sampai E-07;
+                part dengan kode 2 huruf atau kurang diabaikan. Angka ini dipakai oleh IN ( Produksi ) di DATA IN &amp; OUT.
+                <template x-if="tprBisaEdit"><span>Angka bisa <b>diketik langsung</b> (admin/leader): tersimpan
+                  sebagai koreksi dan tampil <b style="color:#c2410c;">oranye</b>; data asli aplikasi tidak berubah.
+                  Kosongkan sel untuk kembali ke angka aplikasi.</span></template>
+                <template x-if="!tprBisaEdit"><span>Koreksi manual hanya bisa diketik oleh admin/leader saat memilih
+                  <b>Semua Line</b>; angka oranye adalah hasil koreksi.</span></template>
+              </p>
+            </div>
+          </div>
+        </template>
+
         <template x-if="activeTab === 'controlstock'">
           <div x-init="cskPasTinggi()" @resize.window="cskPasTinggi()">
             <div class="panel fc-penuh" id="csk-panel">
@@ -1042,6 +1282,8 @@ function perencanaanPage() {
       { tab: "forecast", label: "Forecast" },
       { tab: "deliveryout", label: "DELIVERY LOKAL & EXPORT" },
       { tab: "controlstock", label: "DATA IN & OUT" },
+      { tab: "planproduksi", label: "PLAN PRODUKSI" },
+      { tab: "totalproduksi", label: "TOTAL PRODUKSI" },
     ],
     BULAN_LABELS: ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"],
     get tahunOptions() {
@@ -1123,6 +1365,33 @@ function perencanaanPage() {
     dlvLoading: false,
     dlvError: "",
 
+    // PLAN PRODUKSI (kerangka): daftar part sama dengan subs lain, diambil
+    // dari forecast_part_bulanan bulan yang dipilih, urut sesuai `urutan`.
+    plpMonth: new Date().getMonth() + 1,
+    plpYear: new Date().getFullYear(),
+    plpRows: [],
+    plpLoading: false,
+    plpError: "",
+    // Capacity Line diketik manual dan disimpan per FIID, TANPA bulan:
+    // kapasitas line tidak berganti tiap bulan, jadi tidak perlu diisi
+    // ulang. { fiid: "1500" } -- teks, supaya sel kosong tetap kosong.
+    plpCapa: {},
+    plpCapaError: "",
+    // Hasil hitung: { fiid: { tgl: angka | null } }. Rumusnya di
+    // assets/plan-produksi.js (rumus + penjelasan sumber angkanya).
+    plpPlan: {},
+    plpDataError: "",
+    // TOTAL PRODUKSI
+    TPR_LINES: ["E-02", "E-03", "E-04", "E-05", "E-06", "E-07"],
+    tprMonth: new Date().getMonth() + 1,
+    tprYear: new Date().getFullYear(),
+    tprLine: "",
+    tprRows: [],
+    tprLoading: false,
+    tprError: "",
+    tprManualError: "",
+    _tprSeq: 0,
+
     fcHariKerja: "",      // satu angka untuk sebulan
     fcLibur: new Set(),      // tanggal merah bulan ini (hari_libur)
     fcGantiHari: new Set(),  // akhir pekan yang dijadikan hari kerja
@@ -1139,6 +1408,8 @@ function perencanaanPage() {
       if (tab === "forecast" && this.fcLoadedKey !== this.fcYear + "-" + this.fcMonth) this.fetchForecast();
       if (tab === "deliveryout") this.fetchDeliveryOut();
       if (tab === "controlstock") this.fetchControlStock();
+      if (tab === "planproduksi") this.fetchPlanProduksi();
+      if (tab === "totalproduksi") this.fetchTotalProduksi();
     },
 
     // "12,5" / "12.5" -> 12.5 ; "" atau tidak valid -> null (artinya kosong)
@@ -1797,6 +2068,210 @@ function perencanaanPage() {
       this.dlvPasTinggi();
     },
     dlvPasTinggi() { this.pasTinggiPanel("dlv-panel"); },
+    // ═══════════ PLAN PRODUKSI ═══════════
+    get plpDays() {
+      const n = new Date(this.plpYear, this.plpMonth, 0).getDate();
+      return Array.from({ length: n }, (_, i) => i + 1);
+    },
+    get plpPeriode() {
+      return localDateStr(new Date(this.plpYear, this.plpMonth - 1, 1));
+    },
+    // Arsiran akhir pekan / tanggal merah memakai daftar yang sama dengan
+    // halaman lain (fcLibur / fcGantiHari).
+    plpHariKerjaTgl(d) {
+      const tgl = localDateStr(new Date(this.plpYear, this.plpMonth - 1, d));
+      if (this.fcGantiHari.has(tgl)) return true;
+      if (this.fcLibur.has(tgl)) return false;
+      const hari = new Date(this.plpYear, this.plpMonth - 1, d).getDay();
+      return hari !== 0 && hari !== 6;
+    },
+    async fetchPlanProduksi() {
+      this.plpLoading = true;
+      this.plpError = "";
+      this.plpCapaError = "";
+      this.plpDataError = "";
+      const periode = this.plpPeriode;
+      const akhir = localDateStr(new Date(this.plpYear, this.plpMonth, 0));
+      const [bulanan, capa, harian, rencana, produksi] = await Promise.all([
+        supabaseClient.from("forecast_part_bulanan")
+          .select("fiid,part_number,urutan,spq,end_stock")
+          .eq("periode", periode)
+          .order("urutan", { ascending: true }),
+        supabaseClient.from("plan_produksi_capacity").select("fiid,capacity"),
+        // Std Stock dan Forecast untuk rumus; OUT untuk menghitung stok (Balance)
+        sbAmbilHarian(supabaseClient, ["std_stock", "forecast", "out_lokal", "out_export"], periode, akhir),
+        sbAmbilDeliveryPlan(supabaseClient, null, periode, akhir),
+        sbAmbilProduksi(supabaseClient, this.plpYear, this.plpMonth),
+      ]);
+      this.plpLoading = false;
+      if (bulanan.error) {
+        this.plpRows = [];
+        this.plpPlan = {};
+        this.plpError = "Gagal memuat daftar part: " + bulanan.error.message;
+        return;
+      }
+      this.plpRows = bulanan.data || [];
+      // Kapasitas gagal dimuat tidak boleh menggugurkan daftar part --
+      // tabelnya tetap tampil, hanya kolom Capacity yang kosong + pesan.
+      const peta = {};
+      if (capa.error) {
+        const belum = /does not exist|schema cache|relation/i.test(capa.error.message || "");
+        this.plpCapaError = belum
+          ? "Tabel plan_produksi_capacity belum ada di database. Jalankan dulu SQL pembuat tabelnya."
+          : "Gagal memuat Capacity Line: " + capa.error.message;
+      } else {
+        for (const r of (capa.data || [])) {
+          if (r.capacity !== null && r.capacity !== undefined) peta[r.fiid] = String(r.capacity);
+        }
+      }
+      this.plpCapa = peta;
+      this.plpHitung(harian, rencana, produksi);
+      this.plpPasTinggi();
+    },
+    // Menyusun masukan rumus dari data yang sudah dimuat. Angkanya TIDAK
+    // dihitung di sini -- semua di ppHitungPlan().
+    plpHitung(harian, rencana, produksi) {
+      const sumber = [];
+      if (harian.error) sumber.push("Std Stock/Forecast/OUT: " + harian.error.message);
+      if (rencana.error) sumber.push("Delivery Plan: " + rencana.error.message);
+      if (produksi.error) sumber.push("IN ( Produksi ): " + produksi.error.message);
+      if (sumber.length) {
+        // Sebagian sumber hilang -> lebih baik kosong daripada angka yang
+        // kelihatan sah tapi dihitung dari data yang tidak lengkap.
+        this.plpPlan = {};
+        this.plpDataError = "Plan tidak dihitung, data gagal dimuat -- " + sumber.join("; ");
+        return;
+      }
+      const grid = harian.data || {}, dp = rencana.data || {}, perPart = produksi.data || {};
+      const stdStock = {}, forecast = {}, stok = {};
+      for (const r of this.plpRows) {
+        const g = grid[r.fiid] || {};
+        stdStock[r.fiid] = g.std_stock || {};
+        forecast[r.fiid] = g.forecast || {};
+        // Stok acuan hari berikutnya = Balance di DATA IN & OUT: aturan
+        // yang sama persis (sbHitungBalance), bukan salinan.
+        const lapis = { out_lokal: g.out_lokal, out_export: g.out_export,
+          in_produksi: perPart[String(r.part_number || "").trim()] };
+        stok[r.fiid] = sbHitungBalance(r.end_stock, lapis, this.plpYear, this.plpMonth) || {};
+      }
+      this.plpPlan = ppHitungPlan({
+        jumlahHari: this.plpDays.length,
+        batasHari: sbHariTerakhirBerjalan(this.plpYear, this.plpMonth),
+        bagian: this.plpRows, dp, stdStock, forecast, stok,
+      });
+    },
+    plpTeks(fiid, d) {
+      const v = this.plpPlan[fiid] ? this.plpPlan[fiid][d] : null;
+      return (v === null || v === undefined) ? "" : v.toLocaleString("en-US");
+    },
+    // Tersimpan begitu sel selesai diketik (pindah sel atau Enter).
+    // Dikosongkan -> barisnya dihapus, jadi "kosong" dan "0" tetap beda.
+    async plpSimpanCapa(fiid) {
+      if (!this.isLeaderOrAdmin()) { this.flash("Hanya admin/leader yang bisa mengubah.", true); return; }
+      const n = this.dpNum(this.plpCapa[fiid]);
+      let error = null;
+      if (n === null) {
+        ({ error } = await supabaseClient.from("plan_produksi_capacity").delete().eq("fiid", fiid));
+      } else {
+        ({ error } = await supabaseClient.from("plan_produksi_capacity")
+          .upsert({ fiid, capacity: n }, { onConflict: "fiid" }));
+      }
+      if (error) {
+        this.flash("Gagal simpan Capacity " + fiid + ": " + error.message, true);
+        await this.fetchPlanProduksi();     // kembalikan ke yang benar-benar tersimpan
+        return;
+      }
+      this.flash("Capacity " + fiid + (n === null ? " dikosongkan." : " tersimpan: " + n.toLocaleString("en-US") + "."));
+    },
+    plpPasTinggi() { this.pasTinggiPanel("plp-panel"); },
+
+    // ===== TOTAL PRODUKSI =====
+    get tprDays() {
+      const n = new Date(this.tprYear, this.tprMonth, 0).getDate();
+      return Array.from({ length: n }, (_, i) => i + 1);
+    },
+    get tprGrandTotal() { return this.tprRows.reduce((s, r) => s + this.tprTotalRow(r), 0); },
+    tprHariTotal(d) { return this.tprRows.reduce((s, r) => s + (r.days[d] || 0), 0); },
+    tprTotalRow(r) { return Object.values(r.days).reduce((s, v) => s + v, 0); },
+    get tprBisaEdit() { return this.isLeaderOrAdmin() && !this.tprLine && !this.tprManualError; },
+    tprAdaManual(r, d) { return r.manual[d] !== undefined; },
+    tprTeks(r, d) { const v = r.days[d]; return v === undefined || v === null || v === 0 && !this.tprAdaManual(r, d) ? "" : String(v); },
+    tprTanggal(d) { return this.tprYear + "-" + String(this.tprMonth).padStart(2, "0") + "-" + String(d).padStart(2, "0"); },
+    // Simpan koreksi satu sel. Kosong, atau sama dengan angka aplikasi -> koreksi dihapus.
+    async tprSimpan(row, d, el) {
+      if (!this.isLeaderOrAdmin()) { this.flash("Hanya admin/leader yang bisa mengubah.", true); el.value = this.tprTeks(row, d); return; }
+      const n = this.dpNum(el.value);
+      const asli = row.asli[d] || 0;
+      const hapus = n === null || n === asli;
+      const ada = this.tprAdaManual(row, d);
+      if (hapus && !ada) { el.value = this.tprTeks(row, d); return; }      // tidak ada yang berubah
+      let error = null;
+      if (hapus) {
+        ({ error } = await supabaseClient.from("total_produksi_manual").delete()
+          .eq("part_number", row.part_number).eq("tanggal", this.tprTanggal(d)));
+      } else {
+        ({ error } = await supabaseClient.from("total_produksi_manual")
+          .upsert({ part_number: row.part_number, tanggal: this.tprTanggal(d), qty: n }, { onConflict: "part_number,tanggal" }));
+      }
+      if (error) { this.flash("Gagal menyimpan: " + error.message, true); el.value = this.tprTeks(row, d); return; }
+      const days = { ...row.days }, manual = { ...row.manual };
+      if (hapus) {
+        delete manual[d];
+        if (row.asli[d] === undefined) delete days[d]; else days[d] = row.asli[d];
+      } else { manual[d] = n; days[d] = n; }
+      row.days = days; row.manual = manual;
+      el.value = this.tprTeks(row, d);
+      this.flash(hapus ? row.part_number + " tgl " + d + ": kembali ke angka aplikasi."
+                       : row.part_number + " tgl " + d + " = " + n.toLocaleString("en-US") + " (koreksi manual).");
+    },
+    tprHariIni(d) {
+      const n = new Date();
+      return n.getFullYear() === this.tprYear && n.getMonth() + 1 === this.tprMonth && n.getDate() === d;
+    },
+    tprPasTinggi() { this.pasTinggiPanel("tpr-panel"); },
+    async fetchTotalProduksi() {
+      const seq = ++this._tprSeq;               // jawaban lama tidak boleh menimpa yang baru
+      this.tprLoading = true; this.tprError = "";
+      try {
+        // Sumber yang SAMA dengan IN ( Produksi ) di DATA IN & OUT (sbAmbilProduksi),
+        // sudah termasuk koreksi manual.
+        const res = await sbAmbilProduksi(supabaseClient, this.tprYear, this.tprMonth,
+          this.tprLine ? [this.tprLine] : null);
+        if (seq !== this._tprSeq) return;
+        if (res.error) throw res.error;
+        const agg = res.data || {}, asli = res.asli || {}, manual = res.manual || {};
+        this.tprManualError = res.manualError || "";
+        this.tprRows = Object.keys(agg).sort().map((pn) => ({
+          part_number: pn, days: { ...agg[pn] }, asli: asli[pn] || {}, manual: { ...(manual[pn] || {}) },
+        }));
+      } catch (e) {
+        if (seq !== this._tprSeq) return;
+        this.tprRows = [];
+        this.tprError = "Total Produksi: " + ((e && e.message) || e);
+      } finally {
+        if (seq === this._tprSeq) { this.tprLoading = false; this.tprPasTinggi(); }
+      }
+    },
+    tprExport() {
+      const hari = this.tprDays;
+      const rows = this.tprRows.map((r) => {
+        const o = { "Part No": r.part_number };
+        hari.forEach((d) => { o[String(d)] = r.days[d] || ""; });
+        o["Total"] = this.tprTotalRow(r);
+        return o;
+      });
+      const foot = { "Part No": "TOTAL" };
+      hari.forEach((d) => { foot[String(d)] = this.tprHariTotal(d) || ""; });
+      foot["Total"] = this.tprGrandTotal;
+      rows.push(foot);
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Total Produksi");
+      const bln = this.tprYear + "-" + String(this.tprMonth).padStart(2, "0");
+      XLSX.writeFile(wb, "TotalProduksi_" + (this.tprLine || "Semua_Line") + "_" + bln + ".xlsx");
+    },
+
+
 
     async fetchControlStock() {
       this.cskLoading = true;

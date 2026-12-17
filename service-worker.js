@@ -5,7 +5,7 @@
 // ini cuma men-cache HTML/CSS/JS-nya, bukan data produksi.
 // =========================================================
 // Naikkan versi ini tiap ada perubahan besar supaya cache lama dibuang.
-const CACHE_NAME = "v387-warna-act";
+const CACHE_NAME = "v402-total-produksi-manual";
 
 const SHELL_FILES = [
   "/login.html",
@@ -34,6 +34,7 @@ const SHELL_FILES = [
   "/assets/dashboard-exhaust.js",
   "/assets/produksi-join.js",
   "/assets/stock-balance.js",
+  "/assets/plan-produksi.js",
   "/assets/machine-page.js",
   "/assets/andon.js",
   "/machines/e-02.html",
