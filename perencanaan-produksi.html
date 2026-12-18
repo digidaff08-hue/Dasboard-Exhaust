@@ -373,6 +373,9 @@
   .fc-table .fc-lapis-std_stock { color: var(--primary, #6366F1); }
   /* Sel keterangan yang menyatu tiga baris, ditaruh di tengah. */
   .fc-table td.fc-gabung { vertical-align: middle; }
+  /* Baris export (bagian bawah FIID / SEBANGO / Forecast / ORDER-DAY). */
+  .fc-table td.fc-eks { color: #B45309; font-weight: 600; border-top: 1px dashed var(--border); }
+  [data-theme="dark"] .fc-table td.fc-eks { color: var(--warning, #F59E0B); }
   /* Garis tebal hanya di awal tiap part, bukan antar lapis -- supaya
      kelihatan tiga baris ini satu kelompok. */
   .fc-table tbody tr.fc-part-awal > td { border-top: 2px solid var(--border); }
@@ -704,8 +707,14 @@
                       <template x-for="r in fcRows" :key="'fc-r-'+r.fiid">
                         <template x-for="(lp, li) in FC_LAPIS" :key="'fc-r-'+r.fiid+'-'+lp.kunci">
                           <tr :class="li === 0 ? 'fc-part-awal' : ''">
+                            <!-- Part yang diekspor: FIID, SEBANGO, Forecast dan ORDER/DAY
+                                 dipecah atas-bawah. Atas = lokal (1 baris), bawah =
+                                 export (2 baris sisanya), persis seperti di sheet. -->
                             <template x-if="li === 0">
-                              <td class="pv-sticky-1 mono fc-gabung" rowspan="3" x-text="r.fiid"></td>
+                              <td class="pv-sticky-1 mono fc-gabung" :rowspan="fcPunyaEkspor(r) ? 1 : 3" x-text="r.fiid"></td>
+                            </template>
+                            <template x-if="li === 1 && fcPunyaEkspor(r)">
+                              <td class="pv-sticky-1 mono fc-gabung fc-eks" rowspan="2" x-text="fcFiidEkspor(r)"></td>
                             </template>
                             <template x-if="li === 0">
                               <td class="pv-sticky-2 mono fc-gabung" rowspan="3" x-text="r.part_number || '-'"></td>
@@ -714,7 +723,10 @@
                               <td class="fc-info fc-gabung" rowspan="3" x-text="r.model || ''"></td>
                             </template>
                             <template x-if="li === 0">
-                              <td class="fc-info mono fc-gabung" rowspan="3" x-text="r.sebango || ''"></td>
+                              <td class="fc-info mono fc-gabung" :rowspan="fcPunyaEkspor(r) ? 1 : 3" x-text="r.sebango || ''"></td>
+                            </template>
+                            <template x-if="li === 1 && fcPunyaEkspor(r)">
+                              <td class="fc-info mono fc-gabung fc-eks" rowspan="2" x-text="r.sebango_export || ''"></td>
                             </template>
                             <template x-if="li === 0">
                               <td class="fc-info fc-gabung" rowspan="3" x-text="r.packaging || ''"></td>
@@ -723,10 +735,16 @@
                               <td class="fc-info mono fc-angka fc-gabung" rowspan="3" x-text="fcAngka(r.spq)"></td>
                             </template>
                             <template x-if="li === 0">
-                              <td class="fc-info mono fc-angka fc-gabung" rowspan="3" x-text="fcAngka(r.total_forecast)"></td>
+                              <td class="fc-info mono fc-angka fc-gabung" :rowspan="fcPunyaEkspor(r) ? 1 : 3" x-text="fcAngka(r.total_forecast)"></td>
+                            </template>
+                            <template x-if="li === 1 && fcPunyaEkspor(r)">
+                              <td class="fc-info mono fc-angka fc-gabung fc-eks" rowspan="2" x-text="fcAngka(r.total_forecast_export)"></td>
                             </template>
                             <template x-if="li === 0">
-                              <td class="fc-info mono fc-angka fc-gabung" rowspan="3" x-text="fcAngka(r.order_per_day)"></td>
+                              <td class="fc-info mono fc-angka fc-gabung" :rowspan="fcPunyaEkspor(r) ? 1 : 3" x-text="fcAngka(r.order_per_day)"></td>
+                            </template>
+                            <template x-if="li === 1 && fcPunyaEkspor(r)">
+                              <td class="fc-info mono fc-angka fc-gabung fc-eks" rowspan="2" x-text="fcAngka(r.order_per_day_export)"></td>
                             </template>
                             <template x-if="li === 0">
                               <td class="fc-info mono fc-angka fc-gabung fc-info-akhir" rowspan="3" x-text="fcAngka(r.stock_sto)"></td>
@@ -758,10 +776,16 @@
                           <template x-if="li === 0"><td class="fc-info fc-gabung" rowspan="3"></td></template>
                           <template x-if="li === 0"><td class="fc-info fc-gabung" rowspan="3"></td></template>
                           <template x-if="li === 0">
-                            <td class="fc-info mono fc-angka fc-gabung" rowspan="3" x-text="fcTotalForecastSemua()"></td>
+                            <td class="fc-info mono fc-angka fc-gabung" :rowspan="fcAdaEkspor() ? 1 : 3" x-text="fcTotalForecastSemua()"></td>
+                          </template>
+                          <template x-if="li === 1 && fcAdaEkspor()">
+                            <td class="fc-info mono fc-angka fc-gabung fc-eks" rowspan="2" x-text="fcTotalForecastSemua(true)"></td>
                           </template>
                           <template x-if="li === 0">
-                            <td class="fc-info mono fc-angka fc-gabung" rowspan="3" x-text="fcTotalOrderDay()"></td>
+                            <td class="fc-info mono fc-angka fc-gabung" :rowspan="fcAdaEkspor() ? 1 : 3" x-text="fcTotalOrderDay()"></td>
+                          </template>
+                          <template x-if="li === 1 && fcAdaEkspor()">
+                            <td class="fc-info mono fc-angka fc-gabung fc-eks" rowspan="2" x-text="fcTotalOrderDay(true)"></td>
                           </template>
                           <template x-if="li === 0">
                             <td class="fc-info fc-gabung fc-info-akhir" rowspan="3"></td>
@@ -1781,19 +1805,35 @@ function perencanaanPage() {
       }
       return ada ? sum.toLocaleString("en-US") : "";
     },
-    fcTotalForecastSemua() {
+    // ---- Forecast EXPORT ----
+    // Part yang diekspor punya angka SEBANGO / FORECAST / ORDER-DAY kedua
+    // (baris kedua part di sheet). Part lokal saja: semuanya kosong, tetap
+    // tampil satu blok seperti dulu.
+    fcAdaIsi(v) { return v !== null && v !== undefined && v !== ""; },
+    fcPunyaEkspor(r) {
+      return !!r && (this.fcAdaIsi(r.sebango_export) || this.fcAdaIsi(r.total_forecast_export) ||
+                     this.fcAdaIsi(r.order_per_day_export));
+    },
+    fcAdaEkspor() { return this.fcRows.some((r) => this.fcPunyaEkspor(r)); },
+    // FIID bagian bawah: yang diketik di sheet (kolom SEBANGO baris kedua);
+    // kalau kosong, pakai kode ekspor dari tab Delivery Lokal & Export.
+    fcFiidEkspor(r) { return String(r.sebango_export || r.fiid_export || "").trim(); },
+    // eksport = true -> jumlah angka export, bukan lokal.
+    fcTotalForecastSemua(eksport) {
+      const kunci = eksport ? "total_forecast_export" : "total_forecast";
       let sum = 0, ada = false;
       for (const r of this.fcRows) {
-        const n = Number(r.total_forecast);
-        if (r.total_forecast !== null && r.total_forecast !== undefined && Number.isFinite(n)) { sum += n; ada = true; }
+        const n = Number(r[kunci]);
+        if (r[kunci] !== null && r[kunci] !== undefined && r[kunci] !== "" && Number.isFinite(n)) { sum += n; ada = true; }
       }
       return ada ? sum.toLocaleString("en-US") : "";
     },
-    fcTotalOrderDay() {
+    fcTotalOrderDay(eksport) {
+      const kunci = eksport ? "order_per_day_export" : "order_per_day";
       let sum = 0, ada = false;
       for (const r of this.fcRows) {
-        const n = Number(r.order_per_day);
-        if (r.order_per_day !== null && r.order_per_day !== undefined && Number.isFinite(n)) { sum += n; ada = true; }
+        const n = Number(r[kunci]);
+        if (r[kunci] !== null && r[kunci] !== undefined && r[kunci] !== "" && Number.isFinite(n)) { sum += n; ada = true; }
       }
       return ada ? sum.toLocaleString("en-US") : "";
     },

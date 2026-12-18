@@ -5,7 +5,7 @@
 // ini cuma men-cache HTML/CSS/JS-nya, bukan data produksi.
 // =========================================================
 // Naikkan versi ini tiap ada perubahan besar supaya cache lama dibuang.
-const CACHE_NAME = "v408-minus-tidak-beban-line";
+const CACHE_NAME = "v421-tooltip-melayang";
 
 const SHELL_FILES = [
   "/login.html",
