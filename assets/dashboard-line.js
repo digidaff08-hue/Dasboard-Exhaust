@@ -134,7 +134,7 @@
   // 17150-BZ140-T -> BZ140-T). Cocok persis, jadi BZ140 tidak ikut menghitung BZ140-T.
   // Grafik menampilkan 2 part: default = 2 part yang terakhir diproduksi, atau pilihan manual lewat chip.
   const PERJAM_PART = {
-    "E-02": ["73R11", "73R21", "52P00", "74U00"],
+    "E-02": ["73R10", "73R20", "52P00", "74U00"],
     "E-03": ["BZ060", "BZ260", "BZ140", "BZ140-T"],
     "E-04": ["BZ140-T", "BZ150-T"],
     "E-05": ["0Y050", "0Y060", "BZ140", "BZ140-T", "BZ260"],
@@ -152,6 +152,38 @@
   const shiftSekarang = () => { const d = new Date(); const t = d.getHours() * 60 + d.getMinutes(); return t >= 420 && t < 1170 ? "1" : "2"; };
   // Shift sebuah waktu (Date / string ISO). Sama persis dengan aturan di
   // seluruh aplikasi: 07:00-19:30 Shift 1, selebihnya Shift 2.
+  // Tooltip grafik yang digambar sebagai kotak HTML melayang (bukan di dalam kanvas),
+  // supaya daftar yang panjang tidak terpotong tepi grafik. Latar hitam agak transparan.
+  function tipLuarGrafik(context) {
+    const { chart, tooltip } = context;
+    let el = document.getElementById("tipLuarGrafik");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "tipLuarGrafik";
+      el.style.cssText = "position:fixed;z-index:99999;pointer-events:none;background:rgba(0,0,0,0.62);color:#fff;border-radius:8px;padding:8px 10px;font:12px/1.45 Inter,Arial,sans-serif;max-width:380px;box-shadow:0 2px 10px rgba(0,0,0,.25);display:none;";
+      document.body.appendChild(el);
+    }
+    if (!tooltip || tooltip.opacity === 0) { el.style.display = "none"; return; }
+    el.textContent = "";
+    const baris = (teks, gaya) => { const d = document.createElement("div"); d.textContent = teks; if (gaya) d.style.cssText = gaya; el.appendChild(d); return d; };
+    (tooltip.title || []).forEach((t) => baris(t, "font-weight:700;margin-bottom:2px;"));
+    (tooltip.body || []).forEach((b, i) => b.lines.forEach((l) => {
+      const d = baris("", "display:flex;align-items:center;gap:6px;");
+      const c = tooltip.labelColors && tooltip.labelColors[i];
+      if (c) { const k = document.createElement("span"); k.style.cssText = "width:8px;height:8px;flex:0 0 8px;background:" + (c.backgroundColor || c.borderColor || "#fff") + ";border:1px solid #fff;"; d.appendChild(k); }
+      d.appendChild(document.createTextNode(l));
+    }));
+    (tooltip.afterBody || []).forEach((t) => baris(t === "" ? "\u00A0" : t, t === "Problem:" || /:$/.test(t) ? "font-weight:700;" : ""));
+    el.style.display = "block";
+    const r = chart.canvas.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+    let x = r.left + tooltip.caretX + 14, y = r.top + tooltip.caretY - h / 2;
+    if (x + w > window.innerWidth - 8) x = r.left + tooltip.caretX - w - 14;
+    if (x < 8) x = 8;
+    y = Math.max(8, Math.min(y, window.innerHeight - h - 8));
+    el.style.left = x + "px"; el.style.top = y + "px";
+  }
+  // Rincian tooltip: peta nama -> {kali, qty}
+  const tambahKet = (peta, nama, qty) => { const o = peta.get(nama) || { kali: 0, qty: 0 }; o.kali += 1; o.qty += qty; peta.set(nama, o); };
   const shiftDari = (w) => { const d = new Date(w); const t = d.getHours() * 60 + d.getMinutes(); return t >= 420 && t < 1170 ? "1" : "2"; };
 
   window.dashboardLineData = function () {
@@ -244,10 +276,25 @@
       topRowsAll: [],      // 1 hari, dua shift digabung -- tab Harian
       topRowsBulan: [],    // 1 bulan, dua shift digabung -- tab Bulanan
       susunTop: null,
+      filterJig: "",     // "" = semua area; selain itu = satu JIG/area
+      _topData: [],      // baris downtime sebulan, mentah -- sumber daftar JIG tab Bulanan
+      // Daftar area yang muncul di data yang sedang tampil (tanpa dobel, urut alami).
+      get daftarJig() {
+        const sumber = this.papanBulanan ? this._topData : (this._pfData || []).filter((r) => this.papanHarian || shiftDari(r.waktu_awal) === this.perjamShift);
+        const peta = new Map();
+        sumber.forEach((r) => { const a = String(r.area || "").trim(); if (a && !peta.has(a.toLowerCase())) peta.set(a.toLowerCase(), a); });
+        if (this.filterJig && !peta.has(String(this.filterJig).toLowerCase())) peta.set(String(this.filterJig).toLowerCase(), this.filterJig);
+        return [...peta.values()].sort((x, y) => x.localeCompare(y, undefined, { numeric: true, sensitivity: "base" }));
+      },
+      terapkanJig() {
+        if (!this.susunTop) return;
+        this.topRowsBulan = this.susunTop(this._topData || []);
+        this.hitungTopHarian();
+      },
       topDetail: null,   // {judul, sub, items:[{teks,kali,info}]} untuk jendela detail Penyebab / Penanganan
       bukaDetail(r, jenis) {
-        const sebab = jenis === 'sebab', menit = jenis === 'menit';
-        this.topDetail = { judul: (menit ? 'Menit (' + r.menit + ' mnt, ' + r.kali + ' kejadian)' : sebab ? 'Penyebab' : 'Penanganan') + ' — ' + r.problem, items: menit ? r.menitList : sebab ? r.sebabList : r.tindakList };
+        const sebab = jenis === 'sebab', menit = jenis === 'menit', area = jenis === 'area';
+        this.topDetail = { judul: (menit ? 'Menit (' + r.menit + ' mnt, ' + r.kali + ' kejadian)' : area ? 'Area' : sebab ? 'Penyebab' : 'Penanganan') + ' — ' + r.problem, items: menit ? r.menitList : area ? r.areaList : sebab ? r.sebabList : r.tindakList };
       },
       async muatTop() {
         if (!this.bolehLihat()) return;
@@ -260,12 +307,17 @@
             .eq("mesin", line).gte("waktu_awal", awal.toISOString()).lt("waktu_awal", akhir.toISOString()).order("waktu_awal");
           if (error) throw error;
           if (tok !== this._topTok) return;
-          const susun = (baris) => {
+          const susun = (barisSemua) => {
+          // Pilihan JIG (kotak Problem Terbanyak): hanya kejadian di area itu yang dihitung.
+          const fj = String(this.filterJig || "").trim().toLowerCase();
+          const baris = fj ? (barisSemua || []).filter((r) => String(r.area || "").trim().toLowerCase() === fj) : barisSemua;
           const g = new Map();
           (baris || []).forEach((r) => {
             const k = r.problem || r.area || "(tanpa keterangan)";
-            const o = g.get(k) || { problem: k, kali: 0, menit: 0, sebab: new Map(), tindak: "", tindakMap: new Map(), kej: [] };
+            const o = g.get(k) || { problem: k, kali: 0, menit: 0, sebab: new Map(), tindak: "", tindakMap: new Map(), kej: [], area: new Map() };
             o.kali += 1;
+            const ar = String(r.area || "").trim();
+            if (ar) o.area.set(ar, (o.area.get(ar) || 0) + 1);
             const mn = Math.max(0, Math.round((new Date(r.waktu_akhir) - new Date(r.waktu_awal)) / 60000));
             o.menit += mn;
             const wa = new Date(r.waktu_awal);
@@ -280,6 +332,11 @@
           });
           return [...g.values()].sort((a, b) => b.kali - a.kali || b.menit - a.menit).slice(0, 10).map((o) => ({
             problem: o.problem, kali: o.kali, menit: o.menit, tindak: o.tindak,
+            // AREA: yang paling sering muncul untuk problem ini; bila problem
+            // yang sama terjadi di beberapa area, semuanya ada di tooltip.
+            area: [...o.area.entries()].sort((a, b) => b[1] - a[1]).map((x) => x[0])[0] || "",
+            areaList: [...o.area.entries()].sort((a, b) => b[1] - a[1]).map((x) => ({ teks: x[0], kali: x[1], info: "" })),
+            areaSemua: [...o.area.entries()].sort((a, b) => b[1] - a[1]).map((x) => x[0] + (o.area.size > 1 ? " (" + x[1] + "x)" : "")).join(", "),
             sebab: [...o.sebab.entries()].sort((a, b) => b[1] - a[1]).map((x) => x[0])[0] || "",
             sebabList: [...o.sebab.entries()].sort((a, b) => b[1] - a[1]).map((x) => ({ teks: x[0], kali: x[1], info: "" })),
             menitList: o.kej.slice().sort((a, b) => b.mn - a.mn).map((x) => ({ teks: x.teks, kali: 1, info: x.mn + " mnt" })),
@@ -290,6 +347,7 @@
           }));
           };
           this.susunTop = susun;                      // dipakai lagi oleh muatProblem()
+          this._topData = data || [];
           this.topRowsBulan = susun(data || []);      // Bulanan: sebulan penuh, 2 shift
           this.problemRowsBulan = (data || []).map((r) => this.buatProblem(r)).reverse();   // terbaru di atas
           if (this._pfData) this.hitungTopHarian();   // data harian sudah ada -> hitung sekarang
@@ -311,6 +369,7 @@
           problem: r.penyebab || r.problem || r.area || "(tanpa keterangan)",
           tanggal: pad2(hp.getDate()) + "/" + pad2(hp.getMonth() + 1) + "/" + hp.getFullYear(),
           shift: mnt >= 420 && mnt < 1170 ? "1" : "2",
+          area: String(r.area || "").trim(),
           penanganan: r.countermeasure || "",
           waktu: Math.round((new Date(r.waktu_akhir) - a) / 60000),
           selesai: f(r.waktu_akhir),
@@ -483,6 +542,7 @@
       // tab walau dipanggil manual (mis. lewat console).
       async setTab(tab) {
         if (this.isLine()) return;
+        this.filterJig = "";
         this.dekiSiap = false; this.activeTab = tab; this.perfSegarkan(); this.muatPerjam(); this.muatFoto(); this.mulaiRealtime(); await this.muat();
       },
 
@@ -501,7 +561,9 @@
         const hariIni = new Date(); hariIni.setHours(0, 0, 0, 0);
         const lewat = (d) => new Date(y, m - 1, d) > hariIni;   // hari yang belum tiba
 
-        const kosong = () => ({ avail: Array(n).fill(null), downtime: Array(n).fill(0), ngQty: Array(n).fill(0), ngVal: Array(n).fill(0), trQty: Array(n).fill(0), trVal: Array(n).fill(0), repQty: Array(n).fill(0), spPct: Array(n).fill(null), target: 100 });
+        const kosong = () => ({ avail: Array(n).fill(null), downtime: Array(n).fill(0), ngQty: Array(n).fill(0), ngVal: Array(n).fill(0), trQty: Array(n).fill(0), trVal: Array(n).fill(0), repQty: Array(n).fill(0), spPct: Array(n).fill(null), target: 100,
+          // Rincian untuk tooltip grafik: per hari, nama -> {kali, qty}
+          ket: { dt: Array.from({ length: n }, () => new Map()), ng: Array.from({ length: n }, () => new Map()), tr: Array.from({ length: n }, () => new Map()), rep: Array.from({ length: n }, () => new Map()) } });
         // "hasil" = shift terpilih (Control Board). "semua" = dua shift digabung (tab Harian).
         // Dua-duanya dihitung dari SATU kali ambil data, jadi tidak ada query tambahan
         // dan angkanya mustahil berbeda antar tab.
@@ -523,8 +585,13 @@
             // adalah sumber yang sama dengan angka Downtime di Ringkasan Bulan,
             // jadi dua angka itu dijamin tidak akan berselisih.
             Promise.all([
-              supabaseClient.from("ng_inline_log").select("tanggal,jam,qty,part_number,type_ng")
-                .eq("mesin", line).in("type_ng", ["NG PRODUKSI", "NG TRIAL"]).gte("tanggal", sAwal).lt("tanggal", sAkhir).limit(20000),
+              (async () => {
+                // Kolom nama NG hanya untuk tooltip; bila gagal dibaca, diulang tanpa kolom itu.
+                const ambil = (kol) => supabaseClient.from("ng_inline_log").select(kol)
+                  .eq("mesin", line).in("type_ng", ["NG PRODUKSI", "NG TRIAL"]).gte("tanggal", sAwal).lt("tanggal", sAkhir).limit(20000);
+                const r = await ambil("tanggal,jam,qty,part_number,type_ng,ng_proses,ng_kategori,reason,area");
+                return r.error ? await ambil("tanggal,jam,qty,part_number,type_ng") : r;
+              })(),
               supabaseClient.from("mesin_settings").select("gsph_target_mode,gsph_target_fixed").eq("mesin", line).maybeSingle(),
               (async () => {
                 // Kalau kolom "stasiun" tidak ada di downtime_log, permintaannya
@@ -532,7 +599,8 @@
                 // Jadi diulang sekali tanpa kolom itu.
                 const ambil = (kol) => supabaseClient.from("downtime_log").select(kol).eq("mesin", line)
                   .gte("waktu_awal", sAwal + "T07:00:00+07:00").lt("waktu_awal", sAkhir + "T07:00:00+07:00").limit(20000);
-                const r = await ambil("stasiun,waktu_awal,waktu_akhir");
+                let r = await ambil("stasiun,waktu_awal,waktu_akhir,problem,area");
+                if (r.error) r = await ambil("stasiun,waktu_awal,waktu_akhir");
                 return r.error ? await ambil("waktu_awal,waktu_akhir") : r;
               })(),
             ]),
@@ -635,7 +703,12 @@
               if (!(menit > 0)) return;
               adaDt = true;
               const d = hariDari(new Date(a).toISOString());
-              if (d >= 1 && d <= n) dtHari[d - 1] += menit;
+              if (d >= 1 && d <= n) {
+                dtHari[d - 1] += menit;
+                const nm = String(r.problem || r.area || "").trim() || "(tanpa keterangan)";
+                tambahKet(semua.ket.dt[d - 1], nm, menit);
+                if (shiftDari(r.waktu_awal) === String(sh)) tambahKet(hasil.ket.dt[d - 1], nm, menit);
+              }
               const st = r.stasiun || null;
               const cocok = barisProd.find((b) => b.a <= a && b.z >= z && (b.st === st || b.st === null || st === null));
               if (!cocok) { dtLepas += menit; return; }
@@ -652,6 +725,16 @@
               if (r.type_ng === "NG TRIAL") o.trial += Number(r.qty) || 0;
               else o.ng += Number(r.qty) || 0;
               peta.set(pn, o);
+              // Rincian nama NG per hari untuk tooltip grafik NG Inline / NG Trial
+              const dn = hariDari(r.tanggal);
+              if (dn >= 1 && dn <= n) {
+                const nm = String(r.ng_proses || r.ng_kategori || r.reason || r.area || "").trim() || "(tanpa nama)";
+                const kk = r.type_ng === "NG TRIAL" ? "tr" : "ng", q = Number(r.qty) || 0;
+                tambahKet(semua.ket[kk][dn - 1], nm, q);
+                const mnt = String(r.jam || "").match(/^(\d+):(\d+)/);
+                const sf = mnt ? (() => { const t = Number(mnt[1]) * 60 + Number(mnt[2]); return t >= 420 && t < 1170 ? "1" : "2"; })() : null;
+                if (sf === String(sh)) tambahKet(hasil.ket[kk][dn - 1], nm, q);
+              }
             });
             // Baris Non-Produksi (A, C, K, G1 dan sejenisnya) dibuang -- tabel ini
             // khusus part number. Part asli selalu berbentuk 25051-BZ260: ada tanda
@@ -668,6 +751,10 @@
               if (d < 1 || d > n) return;
               semua.repQty[d - 1] += Number(r.repair) || 0;
               strokeA[d - 1] += Number(r.qty) || 0; adaA[d - 1] = true;
+              if (Number(r.repair) > 0) {
+                tambahKet(semua.ket.rep[d - 1], r.part_number || "(tanpa part)", Number(r.repair));
+                if (Number(shiftDari(r.waktu_awal)) === sh) tambahKet(hasil.ket.rep[d - 1], r.part_number || "(tanpa part)", Number(r.repair));
+              }
               if (Number(shiftDari(r.waktu_awal)) !== sh) return;
               hasil.repQty[d - 1] += Number(r.repair) || 0;
               stroke[d - 1] += Number(r.qty) || 0; ada[d - 1] = true;
@@ -907,34 +994,49 @@
         };
         aman(() => batangPersen(pre + "Availability", D.avail, COL.availability, null), "availability");
 
+        // Rincian untuk tooltip: daftar nama (terbanyak dulu), semua (maks 40 baris).
+        const rincianKet = (kunci, its, fmt, judul) => {
+          const m = D.ket && D.ket[kunci] && its && its[0] ? D.ket[kunci][its[0].dataIndex] : null;
+          if (!m || !m.size) return [];
+          const arr = [...m.entries()].sort((a, b) => b[1].qty - a[1].qty || b[1].kali - a[1].kali);
+          const out = ["", judul, ...arr.slice(0, 40).map((x) => "• " + x[0] + " " + fmt(x[1]))];
+          if (arr.length > 40) out.push("… +" + (arr.length - 40) + " lainnya");
+          return out;
+        };
+
         // Downtime harian (area)
         aman(() => {
           const c = this.kanvas(pre + "Downtime"); if (!c) return;
           this.charts[pre + "Downtime"] = new Chart(c, {
             type: "line",
             data: { labels: L, datasets: [{ label: "Downtime (menit)", data: D.downtime, fill: true, backgroundColor: COL.downtime + "33", borderColor: COL.downtime, borderWidth: 1.2, tension: 0.35, cubicInterpolationMode: "monotone", pointRadius: 1, pointBackgroundColor: COL.downtime }] },
-            options: { responsive: true, maintainAspectRatio: false, animation: noAnim, layout: { padding: { top: 22 } }, plugins: { legend: legenda(true) }, scales: { x: skalaX(), y: skalaY() } },
+            options: { responsive: true, maintainAspectRatio: false, animation: noAnim, layout: { padding: { top: 22 } }, interaction: { mode: "index", intersect: false },
+              plugins: { legend: legenda(true), tooltip: { enabled: false, external: tipLuarGrafik, callbacks: {
+                label: (it) => "Total downtime: " + fmtNum(it.parsed.y) + " mnt",
+                afterBody: (its) => rincianKet("dt", its, (o) => "(" + o.kali + "x · " + fmtNum(o.qty) + " mnt)", "Problem:"),
+              } } }, scales: { x: skalaX(), y: skalaY() } },
             plugins: [labelGaris((v) => fmtNum(v), 0)],
           });
         }, "downtime");
 
         // Dua sumbu: batang (Qty) + garis (Value Rp ribuan / % Straightpass)
-        const ganda = (id, hexBar, hexLine, lblBar, lblLine, persen, dBar, dLine, posBar, judulKiri, judulKanan) => {
+        const ganda = (id, hexBar, hexLine, lblBar, lblLine, persen, dBar, dLine, posBar, judulKiri, judulKanan, kunciKet, judulKet, fmtKet) => {
           const c = this.kanvas(id); if (!c) return;
           this.charts[id] = new Chart(c, {
             data: { labels: L, datasets: [
               { order: 2, type: "bar", label: lblBar, data: dBar, backgroundColor: hexBar, yAxisID: "y", borderRadius: 0, barPercentage: 0.6, categoryPercentage: 0.75 },
               { order: 1, type: "line", label: lblLine, data: dLine, borderColor: hexLine, backgroundColor: persen ? hexLine : "rgba(29,78,216,0.1)", fill: !persen, borderWidth: 1.2, yAxisID: "y1", pointRadius: 1, tension: 0.3, spanGaps: true },
             ] },
-            options: { responsive: true, maintainAspectRatio: false, animation: noAnim, layout: { padding: { top: 30 } }, plugins: { legend: legenda(true) },
+            options: { responsive: true, maintainAspectRatio: false, animation: noAnim, layout: { padding: { top: 30 } }, interaction: { mode: "index", intersect: false },
+              plugins: { legend: legenda(true), tooltip: { enabled: false, external: tipLuarGrafik, callbacks: { afterBody: (its) => rincianKet(kunciKet, its, fmtKet, judulKet) } } },
               scales: { x: skalaX(), y: skalaY({ position: "left", grace: "12%", ...(judulKiri ? { title: judulAs(judulKiri) } : {}) }),
                 y1: { position: "right", ticks: { ...tick, callback: (v) => (persen ? v + "%" : fmtNum(Math.round(v / 1000))) }, grid: { display: false }, beginAtZero: true, grace: persen ? "8%" : "12%", ...(persen ? { suggestedMax: 100 } : {}), ...(judulKanan ? { title: judulAs(judulKanan) } : {}) } } },
             plugins: [labelBatang((v) => fmtNum(v), 0, posBar), labelGaris((v) => (persen ? v + "%" : fmtNum(Math.round(v / 1000))), 1)],
           });
         };
-        aman(() => ganda(pre + "NgInline", COL.ngInline, COL.money, "Qty", "Value (ribu Rp)", false, D.ngQty, D.ngVal, "above", "Pcs", "Value"), "ngInline");
-        aman(() => ganda(pre + "NgTrial", COL.ngInline, COL.money, "Qty", "Value (ribu Rp)", false, D.trQty || [], D.trVal || [], "above", "Pcs", "Value"), "ngTrial");
-        aman(() => ganda(pre + "Straightpass", COL.straight, "#000000", "Qty Repair", "% Straightpass", true, D.repQty, D.spPct, "base", "Pcs", "%"), "straightpass");
+        aman(() => ganda(pre + "NgInline", COL.ngInline, COL.money, "Qty", "Value (ribu Rp)", false, D.ngQty, D.ngVal, "above", "Pcs", "Value", "ng", "Jenis NG:", (o) => "(" + fmtNum(o.qty) + " pcs)"), "ngInline");
+        aman(() => ganda(pre + "NgTrial", COL.ngInline, COL.money, "Qty", "Value (ribu Rp)", false, D.trQty || [], D.trVal || [], "above", "Pcs", "Value", "tr", "Jenis NG:", (o) => "(" + fmtNum(o.qty) + " pcs)"), "ngTrial");
+        aman(() => ganda(pre + "Straightpass", COL.straight, "#000000", "Qty Repair", "% Straightpass", true, D.repQty, D.spPct, "base", "Pcs", "%", "rep", "Repair per part:", (o) => "(" + fmtNum(o.qty) + " pcs)"), "straightpass");
 
         // Grafik Perjam Harian -- cuma ada di tab Bulanan, menggantikan Grafik
         // Perjam per blok. Bentuknya disamakan dengan grafik Performance Bulanan

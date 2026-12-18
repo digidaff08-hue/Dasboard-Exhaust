@@ -1259,6 +1259,14 @@ table.qc-detail-table tbody tr.dxy-row-clickable:hover { background: rgba(37,99,
 /* Kanvas Chart.js harus diberi induk ber-posisi dan ukuran pasti,
    kalau tidak responsive-nya tumbuh tiap kali digambar ulang. */
 .csw-plot > canvas { position: absolute; inset: 4px 6px 2px; }
+/* Zoom seperti gambar: isi kotak membesar, bingkainya tetap. */
+.csw-plot { overflow: hidden; touch-action: pan-y; }
+.csw-plot[data-zoom]:not([data-zoom=""])::after {
+  content: "\00d7" attr(data-zoom) "  \00b7  klik 2\00d7 = ukuran awal";
+  position: absolute; top: 4px; right: 6px; z-index: 2; pointer-events: none;
+  font-size: 10px; font-weight: 700; color: #c2410c;
+  background: #ffedd5; border-radius: 4px; padding: 2px 6px;
+}
 [data-theme="dark"] .csw-plot { background: #0f172a; }
 .csw-plot-teks {
   font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.1em;

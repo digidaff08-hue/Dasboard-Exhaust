@@ -20,8 +20,48 @@ function CSW_ANGKA(v) {
 // membuat Chart.update() memanggil dirinya sendiri tanpa henti sampai
 // "Maximum call stack size exceeded".
 var CSW_CHARTS = {};
+// Zoom per kotak, seperti zoom gambar: { s: skala, tx, ty: geseran px }.
+// Di luar Alpine (sama alasannya dengan CSW_CHARTS). Dibuang tiap ganti bulan.
+var CSW_ZOOM = {};
+var CSW_ZOOM_MAKS = 8;
+var CSW_ZOOM_TIMER = {};
+// Kerapatan piksel yang dipakai kanvas: layar biasa x skala zoom, jadi
+// tulisan dan angka tetap tajam waktu diperbesar (bukan gambar pecah).
+function CSW_DPR(canvas, z) {
+  const dasar = window.devicePixelRatio || 1;
+  const s = z && z.s > 1 ? z.s : 1;
+  const lebar = canvas ? Math.max(1, canvas.offsetWidth) : 1;
+  return Math.max(dasar, Math.min(dasar * s, CSW_BITMAP_MAKS / lebar));
+}
+function CSW_TERAPKAN_ZOOM(canvas, z) {
+  if (!canvas) return;
+  const s = z && z.s > 1 ? z.s : 1;
+  canvas.style.transformOrigin = "0 0";
+  canvas.style.transform = s > 1 ? "translate(" + z.tx + "px," + z.ty + "px) scale(" + s + ")" : "";
+  const plot = canvas.parentElement;
+  if (plot) {
+    plot.style.cursor = s > 1 ? "grab" : "";
+    plot.setAttribute("data-zoom", s > 1 ? s.toFixed(1) : "");
+  }
+}
+var CSW_BITMAP_MAKS = 8000;   // batas lebar bitmap kanvas (px) supaya tidak memberatkan
 var CSW_JARAK_DASAR = 2;
-var CSW_UKURAN_ACUAN = 7;      // ukuran huruf angka garis
+var CSW_UKURAN_ACUAN = 10;     // ukuran huruf angka garis
+// Jarak antar tanggal: sebagian lebar tiap tanggal dipakai batang, sisanya
+// kosong supaya batang tanggal yang bersebelahan tidak menempel.
+var CSW_KATEGORI = 0.78;
+var CSW_BATANG = 0.96;
+var CSW_BATANG_PER_HARI = 2;   // tumpukan OUT dan tumpukan IN
+// Ukuran huruf angka di dalam batang: sebesar yang muat di lebar batang.
+// Dihitung murni dari lebar area plot, bukan dari kondisi gambar, supaya
+// selalu sama tiap kali grafik diperbarui (lihat catatan angka garis).
+function CSW_UKURAN_BATANG(chart) {
+  const area = chart && chart.chartArea;
+  const n = chart && chart.data && chart.data.labels ? chart.data.labels.length : 0;
+  if (!area || !n) return 8;
+  const lebar = (area.right - area.left) / n * CSW_KATEGORI * CSW_BATANG / CSW_BATANG_PER_HARI;
+  return Math.max(6, Math.min(10, Math.floor((lebar - 1) / 0.85)));
+}
 
 function CSW_FONT_GARIS(c) {
   const u = c.chart && c.chart.$cswUkuran;
@@ -87,7 +127,8 @@ function CSW_SUSUN_LABEL(chart) {
   // sedikit tapi menempel, daripada melayang di ruang kosong.
   const BATAS_JARAK = 24;
   for (const t of titik) {
-    const x1 = t.x - t.lebar / 2, x2 = t.x + t.lebar / 2;
+    // +6px: angka yang bersebelahan diberi napas, bukan cuma "tidak menumpuk".
+    const x1 = t.x - t.lebar / 2 - 3, x2 = t.x + t.lebar / 2 + 3;
     const tumpang = (jarak) => {
       const y2 = t.y - jarak, y1 = y2 - t.tinggi;
       let luas = 0;
@@ -141,12 +182,12 @@ function CSW_SUSUN_BATANG(chart, kotakGaris) {
       const el = meta && meta.data ? meta.data[i] : null;
       if (!el || v === null || v === undefined || Number(v) === 0) { muat[kunci] = false; return; }
       const teks = String(Math.round(v));
-      const f = dl.font || {};
+      const ukBatang = CSW_UKURAN_BATANG(chart);
       g.save();
-      g.font = (f.weight || "400") + " " + (f.size || 12) + "px sans-serif";
+      g.font = "700 " + ukBatang + "px sans-serif";
       const lebarTeks = g.measureText(teks).width;
       g.restore();
-      const tinggiTeks = f.size || 12;
+      const tinggiTeks = ukBatang * 0.85;     // tinggi angka (tanpa ekor huruf)
       const dasar = el.base === undefined ? el.y : el.base;
       const tinggiBatang = Math.abs(dasar - el.y);
       const lebarBatang = el.width || 0;
@@ -175,7 +216,7 @@ function CSW_LABEL_BATANG(warna) {
     _tataBatang: true,
     display: (c) => CSW_MUAT_BATANG(c),
     anchor: "center", align: "center", rotation: -90,
-    color: warna, font: { size: 6, weight: "700" },
+    color: warna, font: (c) => ({ size: CSW_UKURAN_BATANG(c.chart), weight: "700" }),
     formatter: (v) => (v === null || Number(v) === 0 ? "" : String(Math.round(v))),
   };
 }
@@ -303,6 +344,38 @@ function fyPrevPilih(rows) {
     persen: (nama, manual) => pakai(h.persen(nama), manual),
     jumlah: (nama, manual) => pakai(h.jumlah(nama), manual),
   };
+}
+
+
+// Tooltip grafik yang digambar sebagai kotak HTML melayang (bukan di dalam kanvas),
+// supaya daftar yang panjang tidak terpotong tepi grafik. Latar hitam agak transparan.
+function tipLuarGrafik(context) {
+  const { chart, tooltip } = context;
+  let el = document.getElementById("tipLuarGrafik");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "tipLuarGrafik";
+    el.style.cssText = "position:fixed;z-index:99999;pointer-events:none;background:rgba(0,0,0,0.62);color:#fff;border-radius:8px;padding:8px 10px;font:12px/1.45 Inter,Arial,sans-serif;max-width:380px;box-shadow:0 2px 10px rgba(0,0,0,.25);display:none;";
+    document.body.appendChild(el);
+  }
+  if (!tooltip || tooltip.opacity === 0) { el.style.display = "none"; return; }
+  el.textContent = "";
+  const baris = (teks, gaya) => { const d = document.createElement("div"); d.textContent = teks; if (gaya) d.style.cssText = gaya; el.appendChild(d); return d; };
+  (tooltip.title || []).forEach((t) => baris(t, "font-weight:700;margin-bottom:2px;"));
+  (tooltip.body || []).forEach((b, i) => b.lines.forEach((l) => {
+    const d = baris("", "display:flex;align-items:center;gap:6px;");
+    const c = tooltip.labelColors && tooltip.labelColors[i];
+    if (c) { const k = document.createElement("span"); k.style.cssText = "width:8px;height:8px;flex:0 0 8px;background:" + (c.backgroundColor || c.borderColor || "#fff") + ";border:1px solid #fff;"; d.appendChild(k); }
+    d.appendChild(document.createTextNode(l));
+  }));
+  (tooltip.afterBody || []).forEach((t) => baris(t === "" ? "\u00A0" : t, t === "Problem:" || /:$/.test(t) ? "font-weight:700;" : ""));
+  el.style.display = "block";
+  const r = chart.canvas.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+  let x = r.left + tooltip.caretX + 14, y = r.top + tooltip.caretY - h / 2;
+  if (x + w > window.innerWidth - 8) x = r.left + tooltip.caretX - w - 14;
+  if (x < 8) x = 8;
+  y = Math.max(8, Math.min(y, window.innerHeight - h - 8));
+  el.style.left = x + "px"; el.style.top = y + "px";
 }
 
 const MACHINES = [
@@ -3086,7 +3159,14 @@ function dashboardExhaust() {
         downtimeExhaust.prevValues = [null, null, ...dtPrevBulan];
         downtimeExhaust.prevLabel = "FY '" + String(fyStartYear - 1).slice(-2);
 
+        // Rincian untuk tooltip grafik Downtime Harian & Week (nama problem,
+        // kali, menit). Hanya hiasan: kalau gagal, grafik tetap jalan tanpa rincian.
+        let dtKet = null;
+        try { dtKet = await this.fetchDtKet(periodStart, periodEnd, picFilter, mesinFilter, weekStarts); }
+        catch (e) { console.error("Gagal memuat rincian tooltip downtime:", e); }
+
         this.bulanan = {
+          dtKet,
           dayLabels,
           productivity: { value: productivityValue, actual: productivityActual, target: productivityTarget, avg: productivityAvg },
           // Availability SENGAJA tanpa garis Target -- target: null
@@ -3729,8 +3809,19 @@ function dashboardExhaust() {
       if (/^correct(ive|ion) action$/.test(key)) return "Corrective Action";
       return raw;
     },
+    // Pilihan JIG (Area) untuk tabel "Downtime Line": "" = semua area.
+    bulananJig: "",
+    bulananJigDaftar() {
+      const peta = new Map();
+      this.dxyDowntimeFlatBulanan().forEach((r) => { const a = String(r.area || "").trim(); if (a && !peta.has(a.toLowerCase())) peta.set(a.toLowerCase(), a); });
+      const j = String(this.bulananJig || "");
+      if (j && !peta.has(j.toLowerCase())) peta.set(j.toLowerCase(), j);
+      return [...peta.values()].sort((x, y) => x.localeCompare(y, undefined, { numeric: true, sensitivity: "base" }));
+    },
     bulananDowntimeMergedRows() {
-      const flat = this.qcApplyColFilters("bulananDowntime", this.dxyDowntimeFlatBulanan());
+      const jig = String(this.bulananJig || "").trim().toLowerCase();
+      const sumber = this.dxyDowntimeFlatBulanan();
+      const flat = this.qcApplyColFilters("bulananDowntime", jig ? sumber.filter((r) => String(r.area || "").trim().toLowerCase() === jig) : sumber);
       const out = flat.slice();
       while (out.length < 10) {
         out.push({ mesin: "", pic: "", problem: "", area: "", countermeasure: "", status: "", shift: "", menit: "" });
@@ -4244,6 +4335,54 @@ function dashboardExhaust() {
     // dari total sebenarnya (mismatch dengan chart "Downtime Line" yang
     // menjumlahkan tanpa batas). p_limit dinaikkan jadi angka besar supaya
     // efektif mengambil SEMUA baris di tanggal itu, bukan cuma top 5.
+    // Baris downtime mentah sebulan -> rincian per hari (Downtime Harian) dan per
+    // minggu x line (Week 1-5). Hari produksi = 07:00-07:00, sama dengan RPC.
+    // Downtime Harian ikut filter Line; Week tetap semua line (sama seperti grafiknya).
+    // Keduanya ikut filter Supporting (PIC).
+    async fetchDtKet(periodStart, periodEnd, picFilter, mesinFilter, weekStarts) {
+      const dari = new Date(periodStart.getTime() + 7 * 3600e3).toISOString();
+      const sampai = new Date(periodEnd.getTime() + 7 * 3600e3).toISOString();
+      const kunci = MACHINES.map((m) => m.key);
+      const rows = [];
+      for (let off = 0; ; off += 1000) {
+        let q = supabaseClient.from("downtime_log").select("mesin,waktu_awal,waktu_akhir,problem,area,pic")
+          .in("mesin", kunci).gte("waktu_awal", dari).lt("waktu_awal", sampai).order("waktu_awal");
+        if (picFilter) q = q.eq("pic", picFilter);
+        const { data, error } = await q.range(off, off + 999);
+        if (error) throw error;
+        (data || []).forEach((r) => rows.push(r));
+        if (!data || data.length < 1000) break;
+      }
+      const tambah = (peta, nama, menit) => { const o = peta.get(nama) || { kali: 0, menit: 0 }; o.kali += 1; o.menit += menit; peta.set(nama, o); };
+      const harian = Array.from({ length: 31 }, () => new Map());
+      const weekly = Array.from({ length: 5 }, () => ({}));
+      rows.forEach((r) => {
+        const a = Date.parse(r.waktu_awal), z = Date.parse(r.waktu_akhir);
+        const menit = Math.round((z - a) / 60000);
+        if (!(menit > 0)) return;
+        const tgl = new Date(a).toISOString().slice(0, 10);   // hari produksi (tanggal UTC dari waktu_awal)
+        const [yy, mm, dd] = tgl.split("-").map(Number);
+        if (yy !== periodStart.getFullYear() || mm !== periodStart.getMonth() + 1) return;
+        const nama = String(r.problem || r.area || "").trim() || "(tanpa keterangan)";
+        if (!mesinFilter || r.mesin === mesinFilter) tambah(harian[dd - 1], nama, menit);
+        const hari = new Date(yy, mm - 1, dd);
+        hari.setDate(hari.getDate() - ((hari.getDay() + 6) % 7));
+        const ix = weekStarts.indexOf(localDateStr(hari));
+        if (ix < 0) return;
+        const w = weekly[Math.min(ix, 4)];
+        (w[r.mesin] = w[r.mesin] || new Map());
+        tambah(w[r.mesin], nama, menit);
+      });
+      return { harian, weekly };
+    },
+    // Teks rincian tooltip: "• problem (2x · 46 mnt)", terlama dulu, semua problem (maks 40 baris).
+    dtKetBaris(peta) {
+      if (!peta || !peta.size) return [];
+      const arr = [...peta.entries()].sort((x, y) => y[1].menit - x[1].menit || y[1].kali - x[1].kali);
+      const out = ["", "Problem:", ...arr.slice(0, 40).map((x) => "\u2022 " + x[0] + " (" + x[1].kali + "x \u00B7 " + fmtNum(x[1].menit) + " mnt)")];
+      if (arr.length > 40) out.push("\u2026 +" + (arr.length - 40) + " lainnya");
+      return out;
+    },
     async fetchDowntimeTerbesarFor(start, end) {
       // Cuma loop ke line yang lagi dipilih di dropdown LINE tab Bulanan
       // (dxyLineFilterBulanan). "ALL" -> tetap ke 6 line seperti biasa;
@@ -4879,7 +5018,11 @@ function dashboardExhaust() {
               pointBorderWidth: 1,
             }],
           },
-          options: { responsive: true, maintainAspectRatio: false, animation: noAnim, layout: { padding: { top: 20 } }, plugins: { legend: legend(true), tooltip: tooltip() }, scales: baseScales() },
+          options: { responsive: true, maintainAspectRatio: false, animation: noAnim, layout: { padding: { top: 20 } }, interaction: { mode: "index", intersect: false },
+            plugins: { legend: legend(true), tooltip: { ...tooltip(), enabled: false, external: tipLuarGrafik, callbacks: {
+              label: (it) => "Total downtime: " + fmtNum(it.parsed.y) + " mnt",
+              afterBody: (its) => this.dtKetBaris(b.dtKet && its[0] ? b.dtKet.harian[its[0].dataIndex] : null),
+            } } }, scales: baseScales() },
           plugins: [dtAreaLabels],
         });
       }, "downtimeHarian");
@@ -4979,8 +5122,11 @@ function dashboardExhaust() {
             },
             options: {
               responsive: true, maintainAspectRatio: false, animation: noAnim,
-              layout: { padding: { top: 20 } },
-              plugins: { legend: legend(false), tooltip: tooltip() },
+              layout: { padding: { top: 20 } }, interaction: { mode: "index", intersect: false },
+              plugins: { legend: legend(false), tooltip: { ...tooltip(), enabled: false, external: tipLuarGrafik, callbacks: {
+                label: (it) => "Total downtime: " + fmtNum(it.parsed.y) + " mnt",
+                afterBody: (its) => this.dtKetBaris(b.dtKet && its[0] && b.dtKet.weekly[idx] ? b.dtKet.weekly[idx][labels[its[0].dataIndex]] : null),
+              } } },
               scales: baseScales(),
             },
             plugins: [glowPoints((i) => (isPicked(labels[i]) ? HIGHLIGHT_COLOR : (isHighlighted(labels[i]) ? CALM.blueLine : null))), areaValueLabels((v) => fmtNum(v))],
@@ -6463,7 +6609,8 @@ function dashboardExhaust() {
             // tabel dan periode yang sama dengan subs Forecast --
             // total_forecast = kolom FORECAST, order_per_day = ORDER/DAY.
             // Dibaca langsung, bukan disalin, jadi tidak bisa berbeda.
-            fc_month: r.total_forecast,
+            // FORECAST MONTH = lokal + export. (DAY tetap ORDER/DAY lokal.)
+            fc_month: r.fc_total,
             fc_day: r.order_per_day,
             lapisKunci: lp.kunci,
             lapisNama: lp.nama,
@@ -6503,7 +6650,7 @@ function dashboardExhaust() {
       // dan DATA IN & OUT, jadi angkanya tidak bisa berbeda antar halaman.
       const [bulanan, harian, produksi] = await Promise.all([
         supabaseClient.from("forecast_part_bulanan")
-          .select("fiid,part_number,total_forecast,order_per_day,urutan")
+          .select("*")   // termasuk total_forecast_export; "*" tetap jalan walau kolom itu belum dibuat
           .eq("periode", periode)
           .order("urutan", { ascending: true }),
         sbAmbilDeliveryPlan(supabaseClient, null, periode, akhir),
@@ -6523,7 +6670,14 @@ function dashboardExhaust() {
       if (produksi.error) rusak.push("IN Produksi: " + produksi.error.message);
       this.cdError = rusak.length ? rusak.join(" | ") + " -- sisanya tetap ditampilkan." : "";
 
-      this.cdRows = bulanan.data || [];
+      // fc_total = forecast bulan lokal + export (kolom export bisa belum ada
+      // di database atau kosong -> dianggap 0, bukan menghapus angka lokal).
+      this.cdRows = (bulanan.data || []).map((r) => {
+        const ada = (v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
+        const lokal = ada(r.total_forecast) ? Number(r.total_forecast) : null;
+        const eks = ada(r.total_forecast_export) ? Number(r.total_forecast_export) : null;
+        return { ...r, fc_total: lokal === null && eks === null ? null : (lokal || 0) + (eks || 0) };
+      });
       this.cdRencana = harian.error ? {} : (harian.data || {});
       this.cdProd = produksi.error ? {} : (produksi.data || {});
       this.cdSusunBaris();
@@ -6621,6 +6775,58 @@ function dashboardExhaust() {
       if (!r.isi) return "";
       if (b.lapisKunci === "total") return r.jumlah.toLocaleString("en-US");
       return this.cdRataTeks(r.jumlah, r.bagi);
+    },
+    // ---------- kolom TOTAL dan % (setelah WEEK) ----------
+    // TOTAL = jumlah SEMUA kolom WEEK yang tampil -- jadi minggu yang belum
+    // dimulai (dikosongkan di kolom WEEK) juga tidak ikut. Satu sel per
+    // part (sel digabung Total+Rata), tanpa angka Rata.
+    // % = TOTAL dibandingkan ke FORECAST MONTH, sel digabung juga.
+    cdTotalPart(fiid) {
+      let jumlah = 0, bagi = 0, isi = 0;
+      for (let w = 0; w < this.cdWeekNama.length; w++) {
+        if (!this.cdWeekSudahMulai(w)) continue;
+        const r = this.cdWeekAngka(fiid, w);
+        jumlah += r.jumlah; bagi += r.bagi; isi += r.isi;
+      }
+      return { jumlah, bagi, isi };
+    },
+    cdTotalTeks(b) {
+      const r = this.cdTotalPart(b.fiid);
+      return r.isi ? r.jumlah.toLocaleString("en-US") : "";
+    },
+    cdPersenTeks(b) {
+      const r = this.cdTotalPart(b.fiid);
+      return this.cdPersen(r.jumlah, r.isi, b.fc_month);
+    },
+    // Forecast Month kosong atau 0 -> tidak ada pembanding, jadi dikosongkan
+    // (bukan "0%" atau "Infinity%").
+    cdPersen(jumlah, isi, forecast) {
+      const f = Number(forecast);
+      if (!isi || forecast === null || forecast === undefined || forecast === "" || !Number.isFinite(f) || f <= 0) return "";
+      return Math.round(jumlah / f * 100).toLocaleString("en-US") + "%";
+    },
+    // Baris TOTAL paling bawah: jumlah semua part, hanya minggu yang tampil.
+    cdTotalSemua() {
+      let jumlah = 0, isi = 0;
+      for (let w = 0; w < this.cdWeekNama.length; w++) {
+        const t = this.cdWeekJumlah(w, "total");
+        if (t === "") continue;
+        jumlah += Number(String(t).replace(/,/g, "")); isi++;
+      }
+      return { jumlah, isi };
+    },
+    cdTotalSemuaTeks() {
+      const r = this.cdTotalSemua();
+      return r.isi ? r.jumlah.toLocaleString("en-US") : "";
+    },
+    cdPersenSemuaTeks() {
+      const r = this.cdTotalSemua();
+      let fc = 0, ada = false;
+      for (const x of this.cdRows) {
+        const n = Number(x.fc_total);
+        if (x.fc_total !== null && x.fc_total !== undefined && x.fc_total !== "" && Number.isFinite(n)) { fc += n; ada = true; }
+      }
+      return ada ? this.cdPersen(r.jumlah, r.isi, fc) : "";
     },
     // Baris TOTAL di bawah: jumlah semua part. Pembagi Rata dihitung per
     // HARI (bukan per sel hari x part), dengan aturan libur yang sama.
@@ -6920,6 +7126,8 @@ function dashboardExhaust() {
       if (!canvas) return;
       const [th, bl] = (this.cswPeriodeKini || this.cswPeriode()).split("-").map(Number);
       const jumlahHari = new Date(th, bl, 0).getDate();
+      const periodeTeks = th + "-" + bl;
+      if (CSW_ZOOM.periode !== periodeTeks) { CSW_ZOOM = { periode: periodeTeks }; }
       const hari = Array.from({ length: jumlahHari }, (_, i) => i + 1);
       const p = (this.cswData && this.cswData[k.fiid]) || {};
 
@@ -6957,7 +7165,7 @@ function dashboardExhaust() {
           stack: "garis-" + lapis,
           datalabels: {
             align: "top", anchor: "end", color: warna,
-            font: { size: 8, weight: "600" },
+            font: { size: 10, weight: "600" },
             formatter: (v, c) => (c.dataIndex === ujung && v !== null ? CSW_ANGKA(v) : ""),
           },
         };
@@ -7039,11 +7247,12 @@ function dashboardExhaust() {
           // Batang dibuat selebar mungkin dalam jatah harinya. Dengan
           // nilai bawaan (0,8 x 0,9) batang di layar 1366px tinggal ~7px
           // dan angkanya tidak muat sama sekali.
-          categoryPercentage: 0.98,
-          barPercentage: 0.97,
+          categoryPercentage: CSW_KATEGORI,
+          barPercentage: CSW_BATANG,
           // Label yang bertabrakan didorong ke atas, jadi perlu ruang
-          // kosong di atas plot. 46px = empat baris label 7px.
-          layout: { padding: { top: 46, right: 4, left: 4, bottom: 4 } },
+          // kosong di atas plot. 62px = empat baris label 10px (tinggi 12px + sisa).
+          layout: { padding: { top: 62, right: 4, left: 4, bottom: 4 } },
+          devicePixelRatio: CSW_DPR(canvas, CSW_ZOOM[k.kunci]),
           // Satu titik saja, bukan seluruh seri di hari itu. Daftar
           // delapan baris yang muncul tiap kali kursor lewat lebih
           // mengganggu daripada menolong.
@@ -7099,6 +7308,8 @@ function dashboardExhaust() {
       }
       const grafik = new Chart(canvas, cfg);
       CSW_CHARTS[id] = grafik;
+      this.cswPasangZoom(canvas, id);
+      CSW_TERAPKAN_ZOOM(canvas, CSW_ZOOM[id]);
       // Gambar kedua, langsung. Plugin datalabels menghitung dan menyimpan
       // modelnya di afterUpdate miliknya sendiri, jadi pada gambar PERTAMA
       // dia bertanya "angka ini muat di batangnya?" sebelum peta ukurannya
@@ -7107,6 +7318,124 @@ function dashboardExhaust() {
       // Sekarang peta dibuat lebih dulu, lalu modelnya disusun ulang.
       CSW_SUSUN_LABEL(grafik);
       grafik.update("none");
+    },
+
+    // ---------- ZOOM SEPERTI GAMBAR ----------
+    // Scroll mouse di atas satu kotak part memperbesar ISI kotak itu
+    // (batang, garis, tulisan, angka); bingkai dan halaman tidak berubah.
+    // Tahan & tarik = geser, klik dua kali = kembali ukuran awal.
+    // Gambarnya diperbesar lewat transform CSS (cepat), lalu beberapa saat
+    // setelah berhenti, kanvas digambar ulang dengan piksel lebih rapat
+    // supaya tulisan tetap tajam.
+    cswZoomBatas(canvas, z) {
+      const W = canvas.offsetWidth, H = canvas.offsetHeight;
+      z.tx = Math.min(0, Math.max(W - W * z.s, z.tx));
+      z.ty = Math.min(0, Math.max(H - H * z.s, z.ty));
+    },
+    cswZoomTajam(kunci) {
+      const g = CSW_CHARTS[kunci];
+      if (!g) return;
+      const z = CSW_ZOOM[kunci];
+      const dpr = CSW_DPR(g.canvas, z);
+      if (Math.abs((g.options.devicePixelRatio || 0) - dpr) < 0.01) return;
+      g.options.devicePixelRatio = dpr;
+      g.resize();
+    },
+    cswZoomTunda(kunci) {
+      CSW_ZOOM_TIMER = CSW_ZOOM_TIMER || {};
+      clearTimeout(CSW_ZOOM_TIMER[kunci]);
+      CSW_ZOOM_TIMER[kunci] = setTimeout(() => this.cswZoomTajam(kunci), 200);
+    },
+    // pusat = titik kursor relatif terhadap bingkai kotak (px)
+    cswZoomSkala(kunci, faktor, cx, cy) {
+      const g = CSW_CHARTS[kunci];
+      if (!g) return;
+      const canvas = g.canvas;
+      const z = CSW_ZOOM[kunci] || { s: 1, tx: 0, ty: 0 };
+      const lama = z.s;
+      const baru = Math.max(1, Math.min(CSW_ZOOM_MAKS, lama * faktor));
+      if (baru === lama) return;
+      // titik di bawah kursor (koordinat kanvas awal) tetap di bawah kursor
+      const px = (cx - canvas.offsetLeft - z.tx) / lama;
+      const py = (cy - canvas.offsetTop - z.ty) / lama;
+      z.s = baru;
+      z.tx = cx - canvas.offsetLeft - px * baru;
+      z.ty = cy - canvas.offsetTop - py * baru;
+      if (baru <= 1.001) { delete CSW_ZOOM[kunci]; }
+      else { this.cswZoomBatas(canvas, z); CSW_ZOOM[kunci] = z; }
+      CSW_TERAPKAN_ZOOM(canvas, CSW_ZOOM[kunci]);
+      this.cswZoomTunda(kunci);
+    },
+    cswZoomReset(kunci) {
+      const g = CSW_CHARTS[kunci];
+      if (!g) return;
+      delete CSW_ZOOM[kunci];
+      CSW_TERAPKAN_ZOOM(g.canvas, null);
+      this.cswZoomTunda(kunci);
+    },
+    cswPasangZoom(canvas, kunci) {
+      const plot = canvas.parentElement;
+      if (!plot || plot.$cswZoomPasang) return;
+      plot.$cswZoomPasang = true;
+      plot.style.overflow = "hidden";
+      const dalamBingkai = (e) => { const r = plot.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+      // Non-passive: scroll di atas kotak = zoom, halaman tidak ikut
+      // tergulir dan browser tidak memperbesar seluruh layar (Ctrl+scroll).
+      plot.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const t = dalamBingkai(e);
+        this.cswZoomSkala(kunci, e.deltaY < 0 ? 1.2 : 1 / 1.2, t.x, t.y);
+      }, { passive: false });
+      plot.addEventListener("dblclick", () => this.cswZoomReset(kunci));
+      // geser
+      const jari = new Map();
+      let seret = null, cubit = null;
+      plot.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        jari.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try { plot.setPointerCapture(e.pointerId); } catch (x) { /* tiruan */ }
+        if (jari.size === 2) {
+          const [a, b] = [...jari.values()];
+          cubit = { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
+          seret = null;
+        } else if (jari.size === 1 && CSW_ZOOM[kunci]) {
+          const z = CSW_ZOOM[kunci];
+          seret = { x: e.clientX, y: e.clientY, tx: z.tx, ty: z.ty };
+          plot.style.cursor = "grabbing";
+        }
+      });
+      plot.addEventListener("pointermove", (e) => {
+        if (!jari.has(e.pointerId)) return;
+        jari.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (jari.size === 2 && cubit) {
+          const [a, b] = [...jari.values()];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (cubit.d > 0 && d > 0) {
+            const r = plot.getBoundingClientRect();
+            this.cswZoomSkala(kunci, d / cubit.d, cubit.cx - r.left, cubit.cy - r.top);
+            cubit.d = d;
+          }
+          return;
+        }
+        if (seret && CSW_ZOOM[kunci]) {
+          const g = CSW_CHARTS[kunci];
+          if (!g) return;
+          const z = CSW_ZOOM[kunci];
+          z.tx = seret.tx + (e.clientX - seret.x);
+          z.ty = seret.ty + (e.clientY - seret.y);
+          this.cswZoomBatas(g.canvas, z);
+          CSW_TERAPKAN_ZOOM(g.canvas, z);
+          plot.style.cursor = "grabbing";
+        }
+      });
+      const lepas = (e) => {
+        jari.delete(e.pointerId);
+        if (jari.size < 2) cubit = null;
+        if (jari.size === 0) seret = null;
+        plot.style.cursor = CSW_ZOOM[kunci] ? "grab" : "";
+      };
+      plot.addEventListener("pointerup", lepas);
+      plot.addEventListener("pointercancel", lepas);
     },
 
     // Layar produksi dibiarkan menyala berhari-hari, dan jam di header itu

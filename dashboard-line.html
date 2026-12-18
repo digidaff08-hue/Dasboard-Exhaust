@@ -74,6 +74,7 @@
   .dl-kol5 { grid-column: 3; display: grid; grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 5px; min-width: 0; min-height: 0; }
   .dl-pj-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: hidden; position: relative; }
   .dl-pj-kosong { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; }
+  .dl-jig { font: inherit; font-size: 10px; font-weight: 700; padding: 1px 4px; border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; color: #000; max-width: 150px; }
   .dl-head-tengah { justify-content: center !important; text-align: center; }
   .dl-pj-baris { flex-direction: row; gap: 10px; }
   .dl-pj-panel { flex: 1 1 0; min-width: 0; display: flex; min-height: 0; }
@@ -475,29 +476,29 @@
             <div class="dl-head"><span class="dl-box-title">Problem Followup Sheets</span><span class="dl-sub" x-text="labelShift"></span></div>
             <div class="dl-sheet-wrap">
             <table class="dl-sheet">
-              <thead><tr><th style="width:4%">No</th><th style="width:22%">Problem</th><th style="width:9%">Date</th><th style="width:6%">Shift</th><th style="width:44%">Penanganan</th><th style="width:7%">Waktu</th><th style="width:8%">PIC</th></tr></thead>
+              <thead><tr><th style="width:4%">No</th><th style="width:18%">Problem</th><th style="width:11%">Date</th><th style="width:5%">Shift</th><th style="width:10%">Area</th><th style="width:35%">Penanganan</th><th style="width:8%">Waktu</th><th style="width:9%">PIC</th></tr></thead>
               <tbody>
                 <template x-for="(r, i) in papanProblem" :key="i">
-                  <tr><td x-text="i + 1"></td><td class="dl-kiri" :title="r.problem" x-text="r.problem"></td><td :title="r.tanggal" x-text="r.tanggal"></td><td x-text="r.shift"></td><td class="dl-kiri" :title="r.penanganan" x-text="r.penanganan"></td><td :title="r.waktu + ' mnt'" x-text="r.waktu + ' mnt'"></td><td :title="r.pic" x-text="r.pic"></td></tr>
+                  <tr><td x-text="i + 1"></td><td class="dl-kiri" :title="r.problem" x-text="r.problem"></td><td :title="r.tanggal" x-text="r.tanggal"></td><td x-text="r.shift"></td><td class="dl-kiri" :title="r.area" x-text="r.area"></td><td class="dl-kiri" :title="r.penanganan" x-text="r.penanganan"></td><td :title="r.waktu + ' mnt'" x-text="r.waktu + ' mnt'"></td><td :title="r.pic" x-text="r.pic"></td></tr>
                 </template>
                 <template x-for="k in Math.max(0, 6 - papanProblem.length)" :key="'kosong' + k">
-                  <tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+                  <tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
                 </template>
                 </tbody>
             </table>
             </div>
           </section>
           <section class="dl-box dl-o8">
-            <div class="dl-head"><span class="dl-box-title">Problem Terbanyak</span></div>
+            <div class="dl-head"><span class="dl-box-title">Problem Terbanyak</span><select class="dl-jig" x-model="filterJig" @change="terapkanJig()" title="Tampilkan problem di satu JIG saja"><option value="">Semua Area</option><template x-for="a in daftarJig" :key="a"><option :value="a" x-text="a"></option></template></select></div>
             <div class="dl-sheet-wrap">
               <table class="dl-sheet">
-                <thead><tr><th style="width:6%">No</th><th style="width:22%">Problem</th><th style="width:23%">Penyebab Utama</th><th style="width:8%">Kali</th><th style="width:9%">Menit</th><th style="width:32%">Penanganan Terakhir</th></tr></thead>
+                <thead><tr><th style="width:5%">No</th><th style="width:20%">Problem</th><th style="width:10%">Area</th><th style="width:20%">Penyebab Utama</th><th style="width:7%">Kali</th><th style="width:8%">Menit</th><th style="width:30%">Penanganan Terakhir</th></tr></thead>
                 <tbody>
                   <template x-for="(r, i) in papanTop" :key="r.problem">
-                    <tr :class="i === 0 ? 'dl-top1' : ''"><td x-text="i + 1"></td><td class="dl-kiri" :title="r.problem" x-text="r.problem"></td><td class="dl-kiri dl-klik" :title="'Klik: lihat semua penyebab'" @click="bukaDetail(r, 'sebab')" x-text="r.sebab || '-'"></td><td x-text="r.kali"></td><td class="dl-klik" :title="'Klik: lihat menit tiap kejadian'" @click="bukaDetail(r, 'menit')" x-text="r.menit"></td><td class="dl-kiri dl-klik" :title="'Klik: lihat semua penanganan'" @click="bukaDetail(r, 'tindak')" x-text="r.tindak || '-'"></td></tr>
+                    <tr :class="i === 0 ? 'dl-top1' : ''"><td x-text="i + 1"></td><td class="dl-kiri" :title="r.problem" x-text="r.problem"></td><td class="dl-kiri dl-klik" :title="r.areaSemua ? 'Klik: lihat semua area (' + r.areaSemua + ')' : ''" @click="r.areaList.length && bukaDetail(r, 'area')" x-text="r.area || '-'"></td><td class="dl-kiri dl-klik" :title="'Klik: lihat semua penyebab'" @click="bukaDetail(r, 'sebab')" x-text="r.sebab || '-'"></td><td x-text="r.kali"></td><td class="dl-klik" :title="'Klik: lihat menit tiap kejadian'" @click="bukaDetail(r, 'menit')" x-text="r.menit"></td><td class="dl-kiri dl-klik" :title="'Klik: lihat semua penanganan'" @click="bukaDetail(r, 'tindak')" x-text="r.tindak || '-'"></td></tr>
                   </template>
                   <template x-for="k in Math.max(0, 5 - papanTop.length)" :key="'tk' + k">
-                    <tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>
+                    <tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
                   </template>
                 </tbody>
               </table>

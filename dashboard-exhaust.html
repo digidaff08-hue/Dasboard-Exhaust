@@ -313,6 +313,7 @@
                   </span>
                 </div>
                 <div class="qc-rekap-mode">
+                  <select class="dxy-input" style="min-width:110px; margin-right:6px;" x-model="bulananJig" title="Tampilkan problem di satu JIG saja"><option value="">Semua Area</option><template x-for="a in bulananJigDaftar()" :key="a"><option :value="a" x-text="a"></option></template></select>
                   <div class="qc-date-wrap">
                     <input type="date" class="dxy-input" style="min-width:120px;" :class="{ 'qc-date-hidden': !bulananDowntimeUseDate }" x-model="bulananDate" :min="bulananDateMin()" :max="bulananDateMax()" @input="bulananDate = $event.target.value; bulananDowntimeUseDate = true; onBulananDowntimeDateChange()" @change="bulananDate = $event.target.value; bulananDowntimeUseDate = true; onBulananDowntimeDateChange()">
                     <span class="qc-date-month-label" x-show="!bulananDowntimeUseDate" x-text="bulananMonthLabel"></span>
@@ -1625,7 +1626,7 @@
               <template x-for="k in cswKartu" :key="k.kunci">
                 <div class="csw-sel">
                   <p class="csw-sel-judul" x-text="k.judul"></p>
-                  <div class="csw-plot">
+                  <div class="csw-plot" :title="'Scroll = zoom · tahan & geser = pindah · klik dua kali = ukuran awal'">
                     <canvas :id="'csw-c-' + k.kunci"></canvas>
                   </div>
                 </div>
@@ -1732,8 +1733,12 @@
                       <template x-for="(w, wi) in cdWeekNama" :key="b.kunci+'-w-'+w">
                         <td class="cd-sel cd-angka cd-week" x-text="cdWeekTeks(b, wi)"></td>
                       </template>
-                      <td class="cd-tot"></td>
-                      <td class="cd-pst"></td>
+                      <template x-if="b.pertama">
+                        <td class="cd-angka cd-tot" :rowspan="b.jumlahLapis" x-text="cdTotalTeks(b)"></td>
+                      </template>
+                      <template x-if="b.pertama">
+                        <td class="cd-angka cd-pst" :rowspan="b.jumlahLapis" x-text="cdPersenTeks(b)"></td>
+                      </template>
                       <template x-for="d in cdDays" :key="b.kunci+'-d-'+d">
                         <template x-for="s in ['p','a']" :key="b.kunci+'-d-'+d+'-'+s">
                           <td class="cd-sel cd-angka"
@@ -1754,14 +1759,14 @@
                     <td class="cd-l2"></td>
                     <td class="cd-l3"></td>
                     <td class="cd-l4">TOTAL</td>
-                    <td class="cd-sel cd-angka" x-text="cdJumlah('total_forecast')"></td>
+                    <td class="cd-sel cd-angka" x-text="cdJumlah('fc_total')"></td>
                     <td class="cd-sel cd-angka" x-text="cdJumlah('order_per_day')"></td>
                     <td class="cd-lapis"></td>
                     <template x-for="(w, wi) in cdWeekNama" :key="'cd-jw-'+w">
                       <td class="cd-sel cd-angka cd-week" x-text="cdWeekJumlah(wi, 'total')"></td>
                     </template>
-                    <td class="cd-tot"></td>
-                    <td class="cd-pst"></td>
+                    <td class="cd-angka cd-tot" x-text="cdTotalSemuaTeks()"></td>
+                    <td class="cd-angka cd-pst" x-text="cdPersenSemuaTeks()"></td>
                     <template x-for="d in cdDays" :key="'cd-jd-'+d">
                       <template x-for="s in ['p','a']" :key="'cd-jd-'+d+'-'+s">
                         <td class="cd-sel cd-angka"
@@ -1779,7 +1784,7 @@
 
             <p class="hint" style="margin-top:10px;" x-show="cdBaris.length > 0">
               <b>PLAN DELV</b> = subs <b>Delivery Plan</b> (Perencanaan Produksi), <b>ACT PROD</b> = IN ( Produksi ) di
-              <b>DATA IN &amp; OUT</b>. Dibaca langsung dari sumbernya, bukan disalin. Kolom <b>WEEK</b> meringkas <b>PLAN DELV</b> per minggu kalender (Senin&ndash;Minggu; minggu I dimulai dari tanggal 1); baris <b>Rata</b> = total &divide; jumlah hari yang ada angkanya (hari kosong atau 0 tidak ikut dihitung).
+              <b>DATA IN &amp; OUT</b>. Dibaca langsung dari sumbernya, bukan disalin. Kolom <b>WEEK</b> meringkas <b>PLAN DELV</b> per minggu kalender (Senin&ndash;Minggu; minggu I dimulai dari tanggal 1); baris <b>Rata</b> = total &divide; jumlah hari yang ada angkanya (hari kosong atau 0 tidak ikut dihitung). <b>FORECAST MONTH</b> = forecast lokal + export. Kolom <b>TOTAL</b> (satu sel per part, tanpa Rata) = jumlah semua kolom WEEK yang tampil, dan <b>%</b> = TOTAL &divide; <b>FORECAST MONTH</b> &times; 100.
             </p>
           </div>
         </template>
