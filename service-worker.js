@@ -5,7 +5,7 @@
 // ini cuma men-cache HTML/CSS/JS-nya, bukan data produksi.
 // =========================================================
 // Naikkan versi ini tiap ada perubahan besar supaya cache lama dibuang.
-const CACHE_NAME = "v471-versi-dekidaka";
+const CACHE_NAME = "v479-batal-qty-nol";
 
 const SHELL_FILES = [
   "/login.html",
