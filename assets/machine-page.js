@@ -2465,10 +2465,23 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
         p_mesin: line, p_start: range.start.toISOString(), p_end: range.end.toISOString(),
       });
       if (error) { console.error(`Gagal ambil downtime Dekidaka ${line}:`, error); return; }
-      container._dkdRows = (data || []).map((r) => ({
+      const rows = (data || []).map((r) => ({
         startTime: r.jam, masalah: r.masalah, penanganan: r.penanganan, pic: r.pic,
         durasiMenit: Number(r.durasi_menit) || 0,
       }));
+      // Keterangan dandori (tabel dandori_ket) ikut tampil di kolom Masalah, diberi
+      // awalan "Dandori:". Durasinya 0 di sini supaya tidak terhitung sebagai downtime
+      // (menit dandori sudah tampil di baris Dandori papan). Tabel belum ada -> dilewati.
+      try {
+        const dk = await supabaseClient.from("dandori_ket").select("waktu_mulai,keterangan")
+          .eq("mesin", line).gte("waktu_mulai", range.start.toISOString()).lt("waktu_mulai", range.end.toISOString()).order("waktu_mulai");
+        if (!dk.error) (dk.data || []).forEach((x) => {
+          const t = new Date(x.waktu_mulai);
+          rows.push({ startTime: String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"),
+            masalah: "Dandori: " + (x.keterangan || ""), penanganan: "", pic: "", durasiMenit: 0 });
+        });
+      } catch (e) { /* dandori_ket belum ada / gagal -> abaikan */ }
+      container._dkdRows = rows;
       this.dekidakaApplyDowntime(container);
     },
     dekidakaApplyDowntime(container) {
@@ -4870,6 +4883,123 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
       // dipakai supaya jalan setelah tab lama benar-benar disembunyikan dan
       // tinggi halamannya sudah dihitung ulang.
       this.$nextTick(() => requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "smooth" })));
+    },
+    // =========================================================
+    // DANDORI per baris (popup). Klik kolom Dandori di Input Produksi Per Jam.
+    // Tiap dandori = jam mulai-selesai + keterangan, disimpan di tabel
+    // dandori_ket (menempel ke baris produksi lewat produksi_id). Menit
+    // Dandori baris = jumlah durasi semua dandori di baris itu (otomatis),
+    // keterangannya muncul di kolom Masalah Dekidaka dengan awalan "Dandori:".
+    // =========================================================
+    dd: { buka: false, b: null, batas: null, tgl: "", jamA: "", jamZ: "", ket: "", list: [], sibuk: false, err: "", editId: null },
+    async pjBukaDandori(b) {
+      if (!b || !b.id) { this.flash("Simpan dulu baris produksinya, dandori baru bisa diisi dari sini.", true); return; }
+      if (b.ubah) { this.flash("Masih ada perubahan yang belum disimpan di baris ini. Simpan dulu, ya.", true); return; }
+      if (b.kat === "3" || b.tabel === "dandori_log") { this.flash("Baris Non-Produksi (Kat. 3) tidak bisa diisi dandori.", true); return; }
+      if (!b.awal || !b.akhir) { this.flash("Jam blok di baris ini belum lengkap.", true); return; }
+      const a = this.pjWaktu(b.awal, false, b.awalTgl), z = this.pjWaktu(b.akhir, true, b.akhirTgl);
+      if (!a || !z || z <= a) { this.flash("Jam blok di baris ini belum benar.", true); return; }
+      this.dd = { buka: true, b, batas: { label: this.pjHHMM(a) + " - " + this.pjHHMM(z), part: b.part || "", minIso: a.toISOString(), maxIso: z.toISOString() },
+        tgl: this.pjIso(a), jamA: "", jamZ: "", ket: "", list: [], sibuk: false, err: "", editId: null };
+      await this.ddMuatList();
+    },
+    async ddMuatList() {
+      const b = this.dd.b; if (!b) return;
+      try {
+        const { data, error } = await supabaseClient.from("dandori_ket").select("id,waktu_mulai,waktu_selesai,durasi_menit,keterangan")
+          .eq("produksi_id", String(b.id)).order("waktu_mulai");
+        if (error) throw error;
+        this.dd.list = data || [];
+      } catch (e) { this.dd.err = "Gagal memuat daftar dandori: " + (e.message || e); }
+    },
+    // Menit dandori yang diketik sebelum popup ada: baris punya angka, tapi belum ada catatan.
+    ddLama() { const d = this.dd; if (!d.b || (d.list || []).length) return 0; return Number(d.b.dandori) || 0; },
+    ddTutup() { this.dd.buka = false; this.dd.b = null; this.dd.editId = null; },
+    // Edit: isi form dengan dandori yang dipilih; simpan = update baris itu.
+    ddEdit(x) {
+      const a = new Date(x.waktu_mulai), z = new Date(x.waktu_selesai), d = this.dd;
+      d.editId = x.id; d.err = ""; d.tgl = this.pjIso(a); d.jamA = this.pjHHMM(a); d.jamZ = this.pjHHMM(z); d.ket = x.keterangan || "";
+      this.$nextTick(() => { const t = document.querySelector(".dd-modal textarea"); if (t) t.focus(); });
+    },
+    ddBatalEdit() { const d = this.dd; d.editId = null; d.err = ""; d.jamA = ""; d.jamZ = ""; d.ket = ""; if (d.batas) d.tgl = this.pjIso(new Date(d.batas.minIso)); },
+    ddTotal() { return (this.dd.list || []).reduce((t, x) => t + (Number(x.durasi_menit) || 0), 0); },
+    ddJamTampil(x) { return this.pjHHMM(new Date(x.waktu_mulai)) + " - " + this.pjHHMM(new Date(x.waktu_selesai)); },
+    // Pilihan jam/menit dipangkas sepanjang blok baris (sama seperti form Downtime).
+    ddJamOpsi() {
+      const bt = this.dd.batas; if (!bt) return this.jamOpsi;
+      const a = new Date(bt.minIso), z = new Date(bt.maxIso), ada = {};
+      for (const t = new Date(a); t <= z; t.setMinutes(t.getMinutes() + 1)) ada[String(t.getHours()).padStart(2, "0")] = 1;
+      return this.jamOpsi.filter((h) => ada[h]);
+    },
+    ddMenitOpsi(which) {
+      const bt = this.dd.batas; if (!bt) return this.menitOpsi;
+      const jam = which === "start" ? this.dd.jamA : this.dd.jamZ; if (!jam) return this.menitOpsi;
+      const a = new Date(bt.minIso), z = new Date(bt.maxIso), h = Number(jam.slice(0, 2));
+      return this.menitOpsi.filter((m) => { const t = new Date(a); t.setHours(h, Number(m), 0, 0); if (t < a) t.setDate(t.getDate() + 1); return t >= a && t <= z; });
+    },
+    // Tanggal + jam -> waktu mulai/selesai. Blok yang lewat tengah malam & jam selesai
+    // lebih kecil dari jam mulai -> hari berikutnya.
+    ddWaktu() {
+      const d = this.dd; if (!d.tgl || !/^\d{2}:\d{2}$/.test(d.jamA) || !/^\d{2}:\d{2}$/.test(d.jamZ)) return null;
+      const [y, m, t] = d.tgl.split("-").map(Number);
+      const mk = (jam) => { const [h, mi] = jam.split(":").map(Number); return new Date(y, m - 1, t, h, mi, 0, 0); };
+      let a = mk(d.jamA), z = mk(d.jamZ);
+      if (d.batas && a < new Date(d.batas.minIso)) { a.setDate(a.getDate() + 1); z.setDate(z.getDate() + 1); }
+      if (z <= a) z.setDate(z.getDate() + 1);
+      return { a, z };
+    },
+    ddLamaTeks() {
+      const w = this.ddWaktu(); if (!w) return "Pilih jam mulai & jam selesai di dalam blok ini.";
+      return "Lama " + Math.round((w.z - w.a) / 60000) + " menit";
+    },
+    async ddSetTotal() {
+      // Menit Dandori di baris produksi = jumlah semua dandori baris itu -> simpan barisnya.
+      // Form Per Jam bisa dimuat ulang setelah simpan -> pakai objek baris yang sedang tampil.
+      const lama = this.dd.b; if (!lama) return;
+      const b = (this.pjBaris || []).find((x) => x.id && String(x.id) === String(lama.id)) || lama;
+      this.dd.b = b;
+      const tot = this.ddTotal();
+      b.dandori = tot ? String(tot) : "";
+      this.pjUbah(b);
+      await this.pjSimpanBaris(b);
+    },
+    async ddSimpan() {
+      const d = this.dd; d.err = "";
+      const w = this.ddWaktu();
+      if (!w) { d.err = "Tanggal, jam mulai, dan jam selesai wajib diisi."; return; }
+      if (!String(d.ket || "").trim()) { d.err = "Keterangan dandori wajib diisi."; return; }
+      if (d.batas && (w.a < new Date(d.batas.minIso) || w.z > new Date(d.batas.maxIso))) { d.err = "Jam dandori harus di dalam blok " + d.batas.label + "."; return; }
+      if ((d.list || []).some((x) => x.id !== d.editId && w.a < new Date(x.waktu_selesai) && w.z > new Date(x.waktu_mulai))) { d.err = "Jam ini bertumpuk dengan dandori lain di baris ini."; return; }
+      if (!navigator.onLine) { d.err = "Tidak ada jaringan. Sambungkan internet dulu."; return; }
+      d.sibuk = true;
+      try {
+        const edit = d.editId;
+        const { error } = edit
+          ? await supabaseClient.from("dandori_ket").update({ waktu_mulai: w.a.toISOString(), waktu_selesai: w.z.toISOString(), keterangan: String(d.ket).trim() }).eq("id", edit)
+          : await supabaseClient.from("dandori_ket").insert({
+              mesin: machineKey, produksi_id: String(d.b.id), waktu_mulai: w.a.toISOString(), waktu_selesai: w.z.toISOString(),
+              keterangan: String(d.ket).trim(), created_by: this.session && this.session.user ? this.session.user.id : null,
+            });
+        if (error) throw error;
+        await this.ddMuatList();
+        d.editId = null; d.jamA = ""; d.jamZ = ""; d.ket = "";
+        await this.ddSetTotal();
+        this.flash((edit ? "Dandori diperbarui" : "Dandori tersimpan") + " (" + this.ddTotal() + " menit di baris ini).");
+        this.ddTutup();   // selesai simpan -> popup langsung ditutup
+      } catch (e) { d.err = "Gagal menyimpan: " + (e.message || e); }
+      finally { d.sibuk = false; }
+    },
+    async ddHapus(x) {
+      if (!confirm("Hapus dandori " + this.ddJamTampil(x) + " — " + x.keterangan + "?")) return;
+      const d = this.dd; d.sibuk = true; d.err = "";
+      try {
+        const { error } = await supabaseClient.from("dandori_ket").delete().eq("id", x.id);
+        if (error) throw error;
+        if (d.editId === x.id) this.ddBatalEdit();
+        await this.ddMuatList();
+        await this.ddSetTotal();
+      } catch (e) { d.err = "Gagal menghapus: " + (e.message || e); }
+      finally { d.sibuk = false; }
     },
     // Kolom Repair diklik -> pindah ke tab Repair, konteks blok jam baris itu
     // dibawa lewat rpBatas. Bedanya dengan Downtime: form Repair baru terbuka

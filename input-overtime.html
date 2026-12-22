@@ -890,7 +890,6 @@
             <button type="button" :class="sumTab === 'kat' ? 'aktif' : ''" @click="sumTab = 'kat'">OT Kategori</button>
           </div>
           <label class="ot-tgl">Bulan <input type="month" :value="sumBulan" @change="sumBulan = $event.target.value; muatSummary()"></label>
-          <span class="ot-status" x-text="(sumMemuat && sumDimuat !== sumBulan) ? 'Memuat…' : (sum.jumlahData + ' data lembur · ' + teksJam(sum.totalSemua) + ' jam' + (sumMemuat ? ' · memperbarui…' : ''))"></span>
           <div class="ot-alat-kanan">
             <button type="button" class="btn-secondary btn-sm" x-show="sumTab !== 'ringkas'" @click="salinSummary()">Salin ke Excel</button>
             <button type="button" class="btn-secondary btn-sm" @click="muatSummary()">Muat ulang</button>
