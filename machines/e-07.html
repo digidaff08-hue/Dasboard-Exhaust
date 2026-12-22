@@ -11,22 +11,25 @@
 <link rel="preconnect" href="https://ugrbunhudqhycgjlkwha.supabase.co">
 <link rel="preconnect" href="https://esm.sh">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<script>if (/[?&]solo3d=1/.test(location.search)) document.documentElement.classList.add("repair-solo");</script>
-<link rel="stylesheet" href="../assets/style.css?v=20261113a">
+<script>if (/[?&]solo3d=1/.test(location.search)) document.documentElement.classList.add("repair-solo");
+// ?rekap=1 -> tab khusus lembar Record Repair. Kelasnya dipasang di sini,
+// sebelum apa pun digambar, supaya halaman mesin tidak sempat berkedip.
+if (/[?&]rekap=1/.test(location.search)) document.documentElement.classList.add("rekap-solo");</script>
+<link rel="stylesheet" href="../assets/style.css?v=20261207b">
 <link rel="stylesheet" href="../assets/plan-mesin.css?v=20261218b">
 <script src="../assets/pengaturan.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script defer src="../assets/vendor/alpine-3.17.5.min.js"></script>
+<script src="../assets/vendor/supabase-2.119.2.js"></script>
+<script src="../assets/vendor/chart-4.6.2.umd.min.js"></script>
 <!-- Dipakai utk tombol "Export PDF" board Dekidaka (dekidakaExportBoardPDF) -->
-<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="../assets/supabaseClient.js?v=20261113a"></script>
+<script src="../assets/vendor/html2canvas-1.4.1.min.js"></script>
+<script src="../assets/vendor/jspdf-2.5.1.umd.min.js"></script>
+<script src="../assets/vendor/xlsx-0.18.5.full.min.js"></script>
+<script src="../assets/supabaseClient.js?v=20261207b"></script>
 <script src="../assets/realtime.js"></script>
 <script src="../assets/utils.js"></script>
 <script src="../assets/produksi-join.js"></script>
-<script src="../assets/machine-page.js?v=20261222c"></script>
+<script src="../assets/machine-page.js?v=20261222d"></script>
 <script src="../assets/andon.js"></script>
 <style>
   /* decor-bg-fix */
@@ -139,6 +142,8 @@
 <style>
 /* ===== Popup Dandori (Input Produksi Per Jam) ===== */
 .dd-overlay { z-index: 1200; }
+.rp-batas { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: #fef3c7; border: 1px solid #fcd34d; color: #78350f; font-size: .8125rem; }
+.rp-batas-aksi { display: inline-flex; gap: 6px; }
 .dd-modal { width: min(560px, 94vw); max-height: 90vh; overflow: auto; }
 .dd-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
 .dd-blok { font-size: .78rem; color: var(--muted, #64748b); }
@@ -553,7 +558,10 @@
                       <td class="pj-ro pj-tgt" :title="b.kat === '3' ? '' : (pjTargetJam(b) === null && b.part ? 'Model part ini belum ada di tabel CT TARGET line ini' : 'Target pcs untuk rentang jam baris ini')" x-text="pjTargetJam(b) === null ? '' : fmtNum(pjTargetJam(b))"></td>
                       <td><button type="button" class="pj-btn pj-btn-part" @click="pjBukaPart(i,$event)" :title="b.part" x-text="b.part"></button></td>
                       <td><input type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" :disabled="b.kat === '3'" x-model="b.qty" @input="pjAngka(b,'qty')"></td>
-                      <td class="pj-sep"><input type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" :disabled="b.kat === '3'" x-model="b.repair" @input="pjAngka(b,'repair')"></td>
+                      <td class="pj-sep pj-ro" :class="b.id && !b.ubah && b.kat !== '3' ? 'pj-dt-klik' : ''"
+                          :title="b.kat === '3' ? 'Baris Non-Produksi tidak bisa diisi repair' : (b.id && !b.ubah ? 'Klik untuk mengisi repair di blok jam ini' : 'Simpan dulu barisnya supaya repair bisa diisi dari sini')"
+                          @click="document.activeElement && document.activeElement.blur(); pjBukaRepair(b)"
+                          x-text="b.repair"></td>
                       <td class="pj-ro" :class="b.id && !b.ubah && b.kat !== '3' ? 'pj-dt-klik' : ''"
                           :title="b.kat === '3' ? 'Baris Non-Produksi tidak bisa diisi dandori' : (b.id && !b.ubah ? 'Klik untuk mencatat dandori di blok jam ini' : 'Simpan dulu barisnya supaya dandori bisa diisi dari sini')"
                           @click="document.activeElement && document.activeElement.blur(); pjBukaDandori(b)"
@@ -645,7 +653,7 @@
               </form>
             </div>
           </div>
-          <div class="pj-pop" x-show="pjPick" x-cloak :style="pjPick ? 'top:' + pjPick.top + 'px;left:' + pjPick.left + 'px' : ''" @click.outside="pjPick = null" @keydown.escape.window="pjPick = null">
+          <div class="pj-pop" :class="pjPick && pjPick.tipe === 'jam' ? 'pj-pop-jam' : ''" x-show="pjPick" x-cloak :style="pjPick ? 'top:' + pjPick.top + 'px;left:' + pjPick.left + 'px' : ''" @click.outside="pjPick = null" @keydown.escape.window="pjPick = null">
             <template x-if="pjPick && pjPick.tipe === 'jam'">
               <div>
                 <div class="pj-pop-head"><span class="pj-pop-besar" x-text="pjPick.h + ':' + pjPick.m"></span></div>
@@ -668,7 +676,32 @@
                   <button type="button" @click="pjPickDurasi(5)">5</button><button type="button" @click="pjPickDurasi(10)">10</button><button type="button" @click="pjPickDurasi(15)">15</button><button type="button" @click="pjPickDurasi(20)">20</button>
                   <input type="number" min="1" max="600" placeholder="lain" @input="pjPickDurasi($event.target.value)">
                 </div>
-                <div class="pj-roda" x-show="!pjPick.cal">
+                <!-- Jam diketik di SEMUA perangkat (iPad, HP, PC, laptop).
+                     Di perangkat berkeyboard, kotak Jam langsung difokuskan
+                     supaya bisa langsung ketik lalu Enter; di layar sentuh
+                     tidak difokuskan otomatis supaya papan angka tidak
+                     menutupi popup sebelum diminta. -->
+                <div class="pj-ketik" x-show="!pjPick.cal"
+                     x-init="$nextTick(() => { if (!pjSentuh && $refs.pjInJam) { $refs.pjInJam.focus(); $refs.pjInJam.select(); } })">
+                  <label>Jam
+                    <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" x-ref="pjInJam"
+                           :value="pjPick.h" @input="pjKetikWaktu($event, 'h', $refs.pjInMenit)"
+                           @focus="$event.target.select()" @blur="pjKetikBeres('h')"
+                           @keydown.enter.prevent="pjKetikBeres('h'); pjKetikBeres('m'); pjPickOk()">
+                  </label>
+                  <em>:</em>
+                  <label>Menit
+                    <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" x-ref="pjInMenit"
+                           :value="pjPick.m" @input="pjKetikWaktu($event, 'm')"
+                           @focus="$event.target.select()" @blur="pjKetikBeres('m')"
+                           @keydown.enter.prevent="pjKetikBeres('h'); pjKetikBeres('m'); pjPickOk()">
+                  </label>
+                </div>
+                <!-- Roda Jam/Menit sudah tidak dipakai (diganti kotak ketik di
+                     atas). Markup-nya sengaja dibiarkan: kalau suatu saat mau
+                     dihidupkan lagi untuk PC, ganti "false" di bawah ini jadi
+                     !pjPick.cal && !pjSentuh -->
+                <div class="pj-roda" x-show="false">
                   <div class="pj-roda-kol"><span>Jam</span>
                     <div class="pj-roda-list" x-init="$nextTick(() => { $el.scrollTop = Math.max(0, Number(pjPick.h) * 34 - 68) })">
                       <template x-for="h in PJ_HH" :key="h"><button type="button" :class="pjPick.h === h ? 'on' : ''" @click="pjPick.h = h" x-text="h"></button></template>
@@ -1674,9 +1707,22 @@
                       <td><span class="tag-chip" x-text="row.ng_kategori"></span></td>
                       <td x-text="row.reason"></td>
                       <td>
-                        <a :href="row.foto_url" target="_blank" rel="noopener">
-                          <img :src="row.foto_url" class="table-thumb" loading="lazy">
-                        </a>
+                        <!-- Tiga keadaan dibedakan supaya jelas masalahnya:
+                             (1) ada foto -> tampil & bisa diklik,
+                             (2) foto gagal dimuat (mis. bucket penyimpanan
+                                 tidak publik / berkas terhapus) -> tanda
+                                 peringatan yang tetap bisa diklik,
+                             (3) baris memang tanpa foto -> tanda "-" saja,
+                                 bukan ikon gambar rusak. -->
+                        <template x-if="row.foto_url">
+                          <button type="button" class="foto-btn" title="Klik untuk memperbesar"
+                                  @click="fotoBesar = row.foto_url">
+                            <img :src="row.foto_url" class="table-thumb" loading="lazy"
+                                 @error="$el.style.display='none'; $el.nextElementSibling.style.display='inline-block'">
+                            <span class="foto-gagal" style="display:none">&#9888; gagal dimuat</span>
+                          </button>
+                        </template>
+                        <template x-if="!row.foto_url"><span class="foto-kosong">&ndash;</span></template>
                       </td>
                       <td style="white-space:nowrap;">
                         <button class="btn-secondary btn-sm" @click="editNgInline(row)">Edit</button>
@@ -1693,26 +1739,60 @@
 
         <!-- ===================== TAB REPAIR ===================== -->
         <div x-show="tab === 'repair'" :style="tab !== 'repair' ? 'content-visibility:hidden' : 'content-visibility:visible'">
+          <!-- Datang dari klik kolom Repair di Input Produksi Per Jam -->
+          <div class="rp-batas" x-show="rpBatas" x-cloak>
+            <span>Repair untuk blok <b x-text="rpBatas && rpBatas.label"></b><span x-show="rpBatas && rpBatas.part"> · <b x-text="rpBatas && rpBatas.part"></b></span> — ketuk titik yang di-repair di model 3D.</span>
+            <span class="rp-batas-aksi">
+              <button type="button" class="btn-secondary btn-sm" @click="tab = 'produksi_new'">← Kembali ke Input Per Jam</button>
+              <button type="button" class="btn-ghost btn-sm" @click="batalBatasRepair()">Batal</button>
+            </span>
+          </div>
           <div class="panel" id="repair-solo-zone">
-            <div class="repair-kartu" x-show="repairKartu" x-cloak @click.stop :style="kartuGaya()">
+            <!-- Dibungkus x-if (bukan x-show): kartu benar-benar DIHAPUS dari
+                 halaman saat kosong. Dulu memakai x-show, dan karena elemen
+                 yang sama juga punya :style="kartuGaya()", penulisan ulang
+                 atribut posisi bisa menghapus perintah "sembunyikan" --
+                 akibatnya muncul kartu kosong (cuma tombol tutup) saat
+                 mengetuk area yang tidak punya catatan Repair hari itu. -->
+            <template x-if="repairKartu">
+            <div class="repair-kartu" x-cloak @click.stop :style="kartuGaya()">
               <div class="repair-kartu-head"><b x-text="repairKartu && repairKartu.judul"></b><button type="button" class="repair-kartu-x" @click="tutupKartuRepair()" aria-label="Tutup">✕</button></div>
               <template x-for="r in (repairKartu ? repairKartu.rows : [])" :key="r.id">
                 <div class="repair-kartu-baris"><span><b x-text="r.jam"></b> · <span x-text="r.kategori"></span> · <b x-text="r.qty + ' pcs'"></b></span><small x-text="r.part + (r.pic ? ' · ' + r.pic : '')"></small></div>
               </template>
-              <div class="repair-kartu-total" x-text="repairKartu ? 'Total ' + repairKartu.total + ' pcs' : ''"></div>
+              <div class="repair-kartu-total">
+                <span x-text="repairKartu ? 'Total ' + repairKartu.total + ' pcs' : ''"></span>
+                <!-- Ringkasan hasil repair di titik ini, dihitung per kejadian
+                     (jumlah baris), sumbernya kolom OK/NG di Riwayat Repair. -->
+                <span class="repair-kartu-okng" x-show="repairKartu">
+                  <span class="rk-ok" x-text="'OK : ' + (repairKartu ? repairKartu.ok : 0)"></span>
+                  <span class="rk-ng" x-text="'NG : ' + (repairKartu ? repairKartu.ng : 0)"></span>
+                  <span class="rk-kosong" x-show="repairKartu && repairKartu.tanpaOkNg" x-text="'(' + (repairKartu ? repairKartu.tanpaOkNg : 0) + ' pcs belum diisi)'"></span>
+                </span>
+              </div>
             </div>
+            </template>
             <p class="empty-state" x-show="repairViews.length === 0">Belum ada model 3D Repair. Admin bisa upload lewat tab Master Data.</p>
             <div class="repair-part-switcher" x-show="repairViews.length > 1" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
               <template x-for="v in repairViews" :key="v.id">
                 <button type="button" class="btn-secondary btn-sm" :class="v.id === repairActiveViewId ? 'btn-primary' : ''" @click="selectRepairView(v.id)" x-text="v.label"></button>
               </template>
             </div>
-            <div class="repair-3d-wrap" x-show="activeRepairView()" x-effect="tab; initRepair3DViewerIfNeeded()">
+            <div class="repair-3d-wrap" :class="repairLayarPenuh ? 'repair-3d-penuh' : ''"
+                 x-show="activeRepairView()" x-effect="tab; initRepair3DViewerIfNeeded()"
+                 @keydown.escape.window="repairLayarPenuh = false">
               <!-- Kedua tombol ini KHUSUS ADMIN. User biasa tidak melihatnya
                    sama sekali: model tampil polos, areanya baru muncul sebagai
                    garis merah samar saat kursor/jari mengenainya. -->
               <!-- Tengahkan berlaku untuk SEMUA user: zoom mengikuti kursor
                    membuat part bergeser, jadi semua orang butuh cara kembali. -->
+              <!-- Tombol tutup layar besar: ditaruh melayang di pojok kanan
+                   atas supaya langsung kelihatan. Tombol di bar bawah dan
+                   tombol Esc tetap berfungsi, ini cuma jalan keluar yang
+                   paling gampang dilihat. -->
+              <button type="button" class="repair-3d-tutup" x-show="repairLayarPenuh" x-cloak
+                      @click="repairLayarPenuh = false" title="Tutup layar besar (Esc)"
+                      aria-label="Tutup layar besar">&#10005;</button>
               <div class="repair-3d-canvas" x-ref="repair3dCanvas"></div>
               <div class="repair-3d-loading" x-show="repairModelLoading" x-text="repairModelStatus || 'Memuat model 3D...'">Memuat model 3D...</div>
               <p class="repair-3d-hint">Seret buat putar &middot; scroll/cubit buat zoom ke titik yang ditunjuk &middot; tap bagian yang di-repair</p>
@@ -1722,6 +1802,13 @@
                    dua bar dengan kelas sama saling bertumpuk dan yang satu
                    menutupi yang lain. -->
               <div class="repair-edit-toggle">
+                <!-- Layar besar: modelnya memenuhi layar supaya titik kecil
+                     lebih mudah dilihat & disentuh. Ukuran kanvas diurus
+                     sendiri oleh ResizeObserver yang sudah ada. -->
+                <button type="button" class="btn-secondary btn-sm repair-btn-layar" :class="repairLayarPenuh ? 'btn-primary' : ''"
+                        @click="repairLayarPenuh = !repairLayarPenuh"
+                        :title="repairLayarPenuh ? 'Keluar dari layar besar (Esc)' : 'Lihat model di layar besar'"
+                        x-text="repairLayarPenuh ? '👁 Keluar layar besar' : '👁 Layar besar'"></button>
                 <button type="button" class="btn-secondary btn-sm" @click="resetTampilan()" title="Kembalikan model ke sudut pandang semula">↺ Reset Tampilan</button>
                 <button type="button" class="btn-secondary btn-sm" :class="repairShowAreas ? 'btn-primary' : ''" @click="toggleRepairShowAreas()" x-text="repairShowAreas ? '👁 Area ditampilkan' : '👁 Tampilkan Area'"></button>
                 <template x-if="isAdmin()">
@@ -1730,6 +1817,11 @@
                 <template x-if="isAdmin()">
                   <button type="button" class="btn-secondary btn-sm repair-admin-only" :class="repairEditMode ? 'btn-primary' : ''" @click="toggleRepairEditModeArea()" x-text="repairEditMode ? '✓ Mode Atur Area aktif' : '✏️ Mode Atur Area'"></button>
                 </template>
+                <!-- Record Repair: rekap bulanan yang bisa di-export ke Excel
+                     atau PDF. SENGAJA DI LUAR <template x-if="isAdmin()"> --
+                     semua user boleh membukanya, bukan admin saja. -->
+                <button type="button" class="btn-secondary btn-sm" @click="bukaRecordRepair()"
+                        title="Rekap Record Repair bulanan (Excel / PDF)">📋 Record Repair</button>
               </div>
             </div>
             <!-- ===== Pengaturan Area Las (admin) =====
@@ -1823,6 +1915,10 @@
                      @input="repairAreaSize = Number($event.target.value) / 200; setRepairAreaTebal(repairSelectedPointId, repairAreaSize)"
                      style="max-width:150px;">
               <button type="button" class="btn-secondary btn-sm" @click="renameRepairPoint(repairSelectedPointId)">✏️ Nama</button>
+              <!-- Area titik: dipakai mengelompokkan baris di rekap Record
+                   Repair (Jig 1, Jig 2, ASSY, TIG & SPINNING, ...). -->
+              <button type="button" class="btn-secondary btn-sm" @click="setAreaRepairPoint(repairSelectedPointId)"
+                      :title="'Area sekarang: ' + (selectedRepairPointObj()?.area || 'belum diisi')">🏷️ Area</button>
               <button type="button" class="btn-danger btn-sm" @click="deleteRepairPoint(repairSelectedPointId)">🗑️ Hapus</button>
               <button type="button" class="btn-secondary btn-sm" @click="deselectRepairPoint()">✕ Tutup</button>
             </div>
@@ -1843,7 +1939,7 @@
             </div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th class="bulk-col"><input type="checkbox" class="bulk-box" title="Pilih semua" :checked="bulkAllChecked('repair', repairLogRows)" @change="bulkToggleAll('repair', repairLogRows)"></th><th>Tanggal</th><th>PIC</th><th>Point</th><th>Model</th><th>Part No</th><th class="num-col">Qty</th><th>Kategori Repair</th><th>OK/NG</th><th>Aksi</th></tr></thead>
+                <thead><tr><th class="bulk-col"><input type="checkbox" class="bulk-box" title="Pilih semua" :checked="bulkAllChecked('repair', repairLogRows)" @change="bulkToggleAll('repair', repairLogRows)"></th><th>Tanggal</th><th>PIC</th><th>Point</th><th>Model</th><th>Part No</th><th class="num-col">Qty Repair Point</th><th class="num-col">Qty Repair Part</th><th>Kategori Repair</th><th>OK/NG</th><th>Aksi</th></tr></thead>
                 <tbody>
                   <template x-for="row in repairLogRows" :key="row.id">
                     <tr>
@@ -1854,6 +1950,7 @@
                       <td class="mono" x-text="repairPartNoModelMap[row.part_number] || '-'"></td>
                       <td class="mono" x-text="row.part_number || '-'"></td>
                       <td class="mono num-col" x-text="row.qty"></td>
+                      <td class="mono num-col" x-text="row.qty_part == null ? '-' : row.qty_part"></td>
                       <td><span class="tag-chip" x-text="row.kategori_repair"></span></td>
                       <td><span class="tag-chip" :class="row.ok_ng === 'NG' ? 'rp-ng' : (row.ok_ng === 'OK' ? 'rp-ok' : '')" x-text="row.ok_ng || '-'"></span></td>
                       <td style="white-space:nowrap;">
@@ -1876,12 +1973,16 @@
             <div class="form-grid">
               <div class="field"><label>Tanggal produksi <span class="req">*</span></label><input type="date" x-model="repairForm.tanggal" @change="syncRepairPartFromProduction()"></div>
               <div class="field"><label>Jam <span class="req">*</span></label><div class="jam-wrap" x-data="{ buka: false }" @click.outside="buka = false" @keydown.escape="buka = false"><input type="text" class="jam-input" readonly inputmode="none" placeholder="--:--" :value="repairForm.jam || ''" @click="buka = !buka; if (buka) setTimeout(() => $root.querySelectorAll('.jam-col').forEach((c) => { const e = c.querySelector('.on'); if (e) c.scrollTop = e.offsetTop - c.clientHeight / 2 + e.offsetHeight / 2; }), 60)"><svg class="jam-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><div class="jam-pop" x-show="buka" x-cloak><div class="jam-col"><template x-for="h in jamOpsi" :key="h"><button type="button" class="jam-opt" :class="{ on: (repairForm.jam || '').slice(0, 2) === h }" x-text="h" @click="repairForm.jam = gabungJam(repairForm.jam, 'h', h); repairJamBerubah()"></button></template></div><div class="jam-col"><template x-for="m in menitOpsi" :key="m"><button type="button" class="jam-opt" :class="{ on: (repairForm.jam || '').slice(3, 5) === m }" x-text="m" @click="repairForm.jam = gabungJam(repairForm.jam, 'm', m); repairJamBerubah(); buka = false"></button></template></div></div></div><p class="hint" x-text="repairHariInfo()"></p></div>
-              <div class="field rp-span">
+              <div class="field"><label>Qty Repair Part <span class="req">*</span></label><input type="number" min="1" x-model="repairForm.qty_part"></div>
+              <div class="field">
                 <label>Part No <span class="req">*</span></label>
                 <input type="text" :value="repairForm.part_number || '-- otomatis dari Input Produksi --'" disabled style="background:var(--input-bg,#f5f5f5); color:var(--text); opacity:0.8; cursor:not-allowed;">
                 <p class="hint" :class="repairPartLocked ? '' : 'hint-warn'" x-show="repairPartHint" x-text="repairPartHint"></p>
               </div>
-              <div class="field"><label>Qty <span class="req">*</span></label><input type="number" min="1" x-model="repairForm.qty"></div>
+              <div class="field"><label>Qty Repair Point <span class="req">*</span></label><input type="number" min="1" x-model="repairForm.qty"></div>
+              <!-- Sengaja dikosongkan: menahan OK/NG supaya turun ke baris
+                   berikutnya, jadi Qty Repair Point tetap setengah lebar. -->
+              <div class="field" aria-hidden="true"></div>
               <div class="field">
                 <label>OK/NG <span class="req">*</span></label>
                 <select x-model="repairForm.ok_ng">
@@ -1890,7 +1991,7 @@
                   <option value="NG">NG</option>
                 </select>
               </div>
-              <div class="field rp-span">
+              <div class="field">
                 <label>Kategori Repair <span class="req">*</span></label>
                 <select x-model="repairForm.kategori_repair">
                   <option value="">-- pilih --</option>
@@ -2231,6 +2332,290 @@
       </div>
     </template>
   </main>
+
+  <!-- Penampil foto: muncul di halaman yang sama saat foto di tabel Riwayat
+       NG Inline diklik (tidak lagi membuka tab baru). Ditutup dengan klik di
+       luar gambar, tombol Tutup, atau tombol Esc. -->
+  <div class="foto-lihat" x-show="fotoBesar" x-cloak
+       @click="fotoBesar = ''" @keydown.escape.window="fotoBesar = ''">
+    <div class="foto-lihat-isi" @click.stop>
+      <img :src="fotoBesar" alt="Foto NG Inline">
+      <div class="foto-lihat-aksi">
+        <a :href="fotoBesar" target="_blank" rel="noopener">Buka di tab baru</a>
+        <button type="button" @click="fotoBesar = ''">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== RECORD REPAIR: rekap bulanan per titik repair =====
+       Angkanya dihitung dari catatan Repair bulan yang dipilih (lihat
+       rekapMuat di assets/machine-page.js). Kolom "Area" dan "Posisi &
+       Kategori" sengaja kosong: datanya belum ada di database, nanti
+       diisi/diunggah. Yang dicetak/di-export adalah .rekap-sheet. -->
+  <div class="rekap-overlay" x-show="rekapBuka" x-cloak
+       @keydown.escape.window="tutupRekapRepair()">
+    <div class="rekap-panel" @click.stop>
+      <div class="rekap-bar">
+        <label>Bulan</label>
+        <input type="month" x-model="rekapBulan" @change="rekapGantiBulan()">
+        <!-- Tanggal: untuk menyempitkan ke satu hari. Kosong = seluruh bulan. -->
+        <label>Tanggal</label>
+        <input type="date" x-model="rekapTanggal" :min="rekapBulan + '-01'" :max="rekapBulanAkhir()"
+               title="Kosongkan untuk seluruh bulan" @change="rekapMuat()">
+        <!-- Model: SATU-SATU (D40, D13, 889F, ...), bukan nama gabungan
+             file 3D-nya. Ganti model -> Part No ikut menyesuaikan. -->
+        <label>Model</label>
+        <select x-model="rekapModel" @change="rekapGantiModel()">
+          <option value="*">Semua Model</option>
+          <template x-for="m in rekapModelOpsi()" :key="'rk-' + m">
+            <option :value="m" x-text="m"></option>
+          </template>
+        </select>
+        <!-- Part No: hanya part milik model di atas. Angka di lembar ikut
+             disaring oleh pilihan ini. -->
+        <label>Part No</label>
+        <select x-model="rekapPart" @change="rekapMuat()">
+          <option value="">Semua Part No</option>
+          <template x-for="pn in rekapPartOpsi(rekapModel)" :key="'rp-' + pn">
+            <option :value="pn" x-text="pn"></option>
+          </template>
+        </select>
+        <span class="rekap-spacer"></span>
+        <!-- Mode Atur: kolom Area, Point dan gambar jadi bisa diedit
+             LANGSUNG di tabelnya. Khusus admin karena ini data master. -->
+        <template x-if="isAdmin()">
+          <button type="button" class="btn-secondary btn-sm" :class="rekapAtur ? 'btn-primary' : ''"
+                  @click="rekapAtur = !rekapAtur"
+                  x-text="rekapAtur ? '✓ Selesai Atur' : '✏️ Atur Area'"></button>
+        </template>
+        <button type="button" class="btn-secondary btn-sm" @click="rekapExportExcel()" :disabled="!rekapData || rekapSibuk">&#11015; Excel</button>
+        <button type="button" class="btn-secondary btn-sm" @click="rekapCetak()" :disabled="!rekapData || rekapSibuk">&#128424; PDF / Cetak</button>
+        <button type="button" class="btn-secondary btn-sm" @click="tutupRekapRepair()" title="Tutup (Esc)">&#10005; Tutup</button>
+        <span class="rekap-atur-info" x-show="rekapAtur" x-cloak>
+          Ketik nama <b>Area</b> dan angka <b>Point</b> langsung di kolomnya &middot; klik kolom gambar untuk menempel foto
+        </span>
+      </div>
+      <div class="rekap-isi">
+        <template x-if="!rekapData && !rekapSibuk">
+          <p class="rekap-kosong">Pilih bulan dan model untuk melihat rekap.</p>
+        </template>
+        <template x-if="rekapData">
+          <div class="rekap-sheet" :class="(rekapAtur ? 'rekap-sheet-atur ' : '') + (rekapSibuk ? 'rekap-sheet-sibuk' : '')">
+            <h2 class="rekap-judul">RECORD REPAIR</h2>
+            <div class="rekap-info">
+              <div><b>LINE</b> : <span x-text="rekapData.header.line"></span></div>
+              <div><b>MODEL</b> : <span x-text="rekapData.header.model"></span></div>
+              <div><b>Part No</b> : <span x-text="rekapData.header.partNo"></span></div>
+              <div><b>Bulan</b> : <span x-text="rekapData.header.bulan"></span></div>
+            </div>
+            <div class="rekap-blok">
+              <template x-for="(blok, bi) in rekapBlok()" :key="'bl-' + bi">
+                <div>
+                  <table class="rekap-tabel">
+                    <colgroup>
+                      <col class="k-no"><col class="k-area"><col class="k-point">
+                      <col class="k-posisi"><col class="k-total"><col class="k-after">
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th>No</th>
+                        <th>Area</th>
+                        <th>Point</th>
+                        <th>Posisi &amp; Kategori</th>
+                        <th>Total<br>Repair</th>
+                        <th>After<br>Repair</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <template x-for="r in blok" :key="'rb-' + bi + '-' + r.no">
+                        <tr>
+                          <td class="k-no" x-text="r.no"></td>
+                          <!-- Kolom Area: teks biasa, berubah jadi kotak ketik
+                               begitu Mode Atur dinyalakan. -->
+                          <td class="tebal">
+                            <template x-if="!rekapAtur"><span x-text="r.area"></span></template>
+                            <template x-if="rekapAtur">
+                              <input type="text" class="rekap-isi-area" :value="r.area" placeholder="Area"
+                                     @change="rekapTulisArea(r.area, $event.target.value, r.no)">
+                            </template>
+                          </td>
+                          <!-- Kolom Point: diketik angka biasa. -->
+                          <td class="tebal">
+                            <template x-if="!rekapAtur"><span x-text="r.point"></span></template>
+                            <template x-if="rekapAtur">
+                              <input type="number" min="0" class="rekap-isi-point" :value="r.point"
+                                     :disabled="!r.area" placeholder="0"
+                                     @change="rekapTulisPoint(r.area, $event.target.value)">
+                            </template>
+                          </td>
+                          <!-- Kolom gambar: di Mode Atur selnya jadi tombol
+                               tempel foto; di luar Mode Atur cuma gambarnya. -->
+                          <td class="rekap-gambar">
+                            <!-- Gambar + kotak angka repair tiap titik beserta
+                                 panahnya. Posisi titik disimpan dalam persen,
+                                 jadi ikut menyesuaikan saat gambar diperbesar
+                                 maupun saat dicetak. -->
+                            <template x-if="r.foto">
+                              <div class="rekap-foto-wrap"
+                                   :class="rekapAtur && r.area ? 'menggambar' : ''"
+                                   @pointerdown="rekapGambarMulai(r.area, $event)"
+                                   @pointermove="rekapGambarGeser(r.area, $event)"
+                                   @pointerup="rekapGambarSelesai(r.area, $event)"
+                                   @pointercancel="rekapDraft = null">
+                                <img :src="r.foto" alt="" draggable="false">
+                                <!-- Bentuk merah yang digambar sendiri di foto:
+                                     jalur bebas, lingkaran, atau titik. Semua
+                                     koordinatnya persen, jadi ikut menyesuaikan
+                                     saat gambar diperbesar maupun dicetak. -->
+                                <template x-for="t in r.tanda" :key="'bt-' + r.no + '-' + t.id">
+                                  <span>
+                                    <template x-for="(q, qi) in t.posisi" :key="'bq-' + r.no + '-' + t.id + '-' + qi">
+                                      <span>
+                                        <!-- x-if HARUS di luar <svg>: di dalam SVG,
+                                             <template> dianggap elemen gambar biasa
+                                             dan isinya tidak pernah dirender. -->
+                                        <template x-if="q.b.t === 'jalur'">
+                                          <svg class="rekap-bentuk" viewBox="0 0 100 100" preserveAspectRatio="none">
+                                            <polyline :points="q.garis" fill="none"></polyline>
+                                          </svg>
+                                        </template>
+                                        <template x-if="q.b.t === 'lingkaran'">
+                                          <svg class="rekap-bentuk" viewBox="0 0 100 100" preserveAspectRatio="none">
+                                            <ellipse :cx="q.b.cx" :cy="q.b.cy" :rx="q.b.rx" :ry="q.b.ry" fill="none"></ellipse>
+                                          </svg>
+                                        </template>
+                                      </span>
+                                    </template>
+                                  </span>
+                                </template>
+                                <!-- bentuk yang sedang ditarik -->
+                                <template x-if="rekapDraft && rekapDraft.area === r.area && rekapDraft.t === 'jalur'">
+                                  <svg class="rekap-bentuk rekap-bentuk-draft" viewBox="0 0 100 100" preserveAspectRatio="none">
+                                    <polyline :points="rekapDraftGaris()" fill="none"></polyline>
+                                  </svg>
+                                </template>
+                                <template x-if="rekapDraft && rekapDraft.area === r.area && rekapDraft.t === 'lingkaran'">
+                                  <svg class="rekap-bentuk rekap-bentuk-draft" viewBox="0 0 100 100" preserveAspectRatio="none">
+                                    <ellipse :cx="rekapDraft.cx" :cy="rekapDraft.cy"
+                                             :rx="rekapDraft.rx" :ry="rekapDraft.ry" fill="none"></ellipse>
+                                  </svg>
+                                </template>
+                                <!-- Satu panah = satu <svg> sendiri. <template x-for>
+                                     TIDAK BOLEH ditaruh di dalam <svg>: di dalam SVG
+                                     tag itu dianggap elemen gambar biasa, isinya tidak
+                                     pernah dirender dan Alpine melempar "t is not
+                                     defined". Jadi perulangannya di luar SVG. -->
+                                <!-- Satu panah per TEMPAT. Titik yang sama bisa
+                                     ditaruh di beberapa tempat (bentuk kembar),
+                                     angkanya satu tapi panahnya ke semuanya. -->
+                                <template x-for="t in r.tanda" :key="'ph-' + r.no + '-' + t.id">
+                                  <span>
+                                    <template x-for="(q, qi) in t.posisi" :key="'pq-' + r.no + '-' + t.id + '-' + qi">
+                                      <svg class="rekap-panah" viewBox="0 0 100 100" preserveAspectRatio="none">
+                                        <line :x1="t.kx" :y1="t.ky" :x2="q.x" :y2="q.y"></line>
+                                      </svg>
+                                    </template>
+                                  </span>
+                                </template>
+                                <template x-for="t in r.tanda" :key="'tk-' + r.no + '-' + t.id">
+                                  <span>
+                                    <template x-for="(q, qi) in t.posisi" :key="'pu-' + r.no + '-' + t.id + '-' + qi">
+                                      <span class="rekap-ujung" :style="'left:' + q.x + '%;top:' + q.y + '%'"></span>
+                                    </template>
+                                  </span>
+                                </template>
+                                <template x-for="t in r.tanda" :key="'kt-' + r.no + '-' + t.id">
+                                  <span class="rekap-kotak" :style="'left:' + t.kx + '%;top:' + t.ky + '%'"
+                                        :title="'Titik ' + t.label" x-text="t.jml"></span>
+                                </template>
+                                <!-- titik yang sudah ditaruh tapi bulan ini nol:
+                                     hanya kelihatan saat Mode Atur -->
+                                <template x-if="rekapAtur">
+                                  <span>
+                                    <template x-for="t in rekapTaruhDiArea(r.area)" :key="'at-' + r.no + '-' + t.kunci">
+                                      <button type="button" class="rekap-titik-atur"
+                                              :style="'left:' + t.x + '%;top:' + t.y + '%'"
+                                              :title="'Titik ' + t.label + ' -- klik untuk hapus penanda ini'"
+                                              @click.stop="rekapHapusTaruh(r.area, t.point_id, t.x, t.y)"
+                                              x-text="t.label"></button>
+                                    </template>
+                                  </span>
+                                </template>
+                              </div>
+                            </template>
+                            <template x-if="rekapAtur && r.area">
+                              <div class="rekap-gambar-aksi">
+                                <label :class="rekapUnggah === r.area ? 'sibuk' : ''">
+                                  <input type="file" accept="image/*" @change="rekapUnggahFoto(r.area, $event)">
+                                  <span x-text="rekapUnggah === r.area ? 'mengunggah...' : (r.foto ? 'ganti gambar' : '+ tempel gambar')"></span>
+                                </label>
+                                <!-- Alat gambar. Pilih alatnya, lalu gambar
+                                     langsung di fotonya. -->
+                                <template x-if="r.foto">
+                                  <span class="rekap-alat">
+                                    <button type="button" :class="rekapAlat === 'titik' ? 'aktif' : ''"
+                                            @click="rekapAlat = 'titik'">&#9679; Titik</button>
+                                    <button type="button" :class="rekapAlat === 'jalur' ? 'aktif' : ''"
+                                            @click="rekapAlat = 'jalur'">&#10022; Jalur</button>
+                                    <button type="button" :class="rekapAlat === 'lingkaran' ? 'aktif' : ''"
+                                            @click="rekapAlat = 'lingkaran'">&#9711; Lingkaran</button>
+                                  </span>
+                                </template>
+                                <button type="button" x-show="!r.foto"
+                                        @click="rekapMulaiTaruh(r.area, false)">+ hubungkan titik</button>
+                                <button type="button" x-show="r.foto" @click="rekapHapusFoto(r.area)">hapus gambar</button>
+                                <!-- daftar titik, muncul setelah mengklik gambar -->
+                                <template x-if="rekapTaruhPos && rekapTaruhPos.area === r.area">
+                                  <div class="rekap-pilih-titik">
+                                    <p x-text="rekapTaruhPos.x === null ? 'Titik mana saja yang masuk Area ini?' : 'Gambar ini titik yang mana?'"></p>
+                                    <template x-for="o in rekapTitikBelumTaruh(r.area)" :key="'pl-' + r.no + '-' + o.p.id">
+                                      <button type="button" :class="o.disini ? 'on' : (o.diarea ? 'lain' : '')"
+                                              :title="o.jumlah ? 'Sudah ditaruh ' + o.jumlah + 'x di Area ini -- klik lagi untuk menambah tempat' : (o.diarea ? 'Sekarang di Area ' + o.diarea : '')"
+                                              @click="rekapSimpanTaruh(o.p)"
+                                              x-text="o.nama + (o.jumlah > 1 ? ' \u00d7' + o.jumlah : '')"></button>
+                                    </template>
+                                    <button type="button" class="batal" @click="rekapTaruhPos = null">batal</button>
+                                  </div>
+                                </template>
+                              </div>
+                            </template>
+                          </td>
+                          <td x-text="r.total || ''"></td>
+                          <td class="rekap-after">
+                            <div><span>OK</span><b x-text="r.ok || ''"></b></div>
+                            <div><span>NG</span><b x-text="r.ng || ''"></b></div>
+                          </td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                  <!-- Kotak ringkasan ditaruh DI DALAM blok ketiga, persis
+                       di bawah tabelnya, seperti formulir aslinya. -->
+                  <template x-if="bi === 2">
+                    <div class="rekap-ring">
+                      <table>
+                        <tr><th>QTY REPAIR POINT</th><td x-text="rekapAngka(rekapData.ringkasan.qtyPoint)"></td></tr>
+                        <tr><th>QTY REPAIR PART (Pcs)</th><td x-text="rekapAngka(rekapData.ringkasan.qtyPart)"></td></tr>
+                        <tr><th>TOTAL PRODUKSI (Pcs)</th><td x-text="rekapAngka(rekapData.ringkasan.totalProduksi)"></td></tr>
+                        <tr><th>REPAIR RASIO (%)</th><td x-text="rekapRasioTeks()"></td></tr>
+                      </table>
+                    </div>
+                  </template>
+                </div>
+              </template>
+            </div>
+            <template x-if="!rekapData.baris.length">
+              <p class="rekap-kosong">Model ini belum punya titik repair.</p>
+            </template>
+            <p class="rekap-catatan" x-show="rekapData.ringkasan.produksiSemuaModel">
+              Catatan: Part No bulan ini belum terdaftar di model <span x-text="rekapData.header.model"></span>
+              pada Master Data NG Inline, jadi Total Produksi memakai seluruh produksi line ini.
+            </p>
+          </div>
+        </template>
+      </div>
+    </div>
+  </div>
 </div>
 </body>
 </html>

@@ -19,7 +19,7 @@
 // Penanda versi. Dipakai halaman untuk menampilkan "build" yang sedang
 // jalan, supaya kalau ada angka yang terasa aneh kita bisa langsung tahu
 // file-nya sudah ter-update atau belum -- tanpa perlu buka DevTools.
-const PRODUKSI_JOIN_VERSI = "v82";
+const PRODUKSI_JOIN_VERSI = "v83";
 if (typeof window !== "undefined") window.PRODUKSI_JOIN_VERSI = PRODUKSI_JOIN_VERSI;
 
 // ---------- dasar ----------
@@ -326,6 +326,14 @@ async function ambilRepairUntukBaris(client, mesin, rows) {
 // jadi jadwal di halaman line dan di Data Mentah tidak mungkin beda.
 // (assets/dashboard-line.js masih punya salinan sendiri bernama BLOK --
 // bentuknya lain dan dipakai untuk label grafik, belum disatukan.)
+//
+// PLANNED STOP 30 menit per shift (tidak dihitung jam kerja), dibagi dua:
+//   - 15 menit di awal  : 07:00-07:15 (karena itu blok 1 mulai 07:15)
+//   - 15 menit di akhir blok 8 : Senin-Kamis 15:45-16:00, Jumat 16:15-16:30,
+//     Shift 2 04:15-04:30.
+// Karena blok 8 berhenti sebelum planned stop, jeda sesudah blok 8 berisi
+// planned stop + break (Senin-Kamis 15:45-16:15 = 15' planned stop + 15'
+// break 16:00-16:15). Jam break-nya sendiri tidak berubah.
 const JADWAL_BLOK_JAM = {
   1:  { senKam1: ["07:15", "08:00"], jumat1: ["07:15", "08:00"], shift2: ["19:40", "20:30"] },
   2:  { senKam1: ["08:00", "09:00"], jumat1: ["08:00", "09:00"], shift2: ["20:30", "21:30"] },
@@ -334,7 +342,7 @@ const JADWAL_BLOK_JAM = {
   5:  { senKam1: ["11:00", "11:50"], jumat1: ["11:00", "11:30"], shift2: ["00:20", "01:30"] },
   6:  { senKam1: ["12:30", "13:30"], jumat1: ["12:40", "13:30"], shift2: ["01:30", "02:20"] },
   7:  { senKam1: ["13:30", "14:30"], jumat1: ["13:30", "14:30"], shift2: ["02:30", "03:30"] },
-  8:  { senKam1: ["14:40", "16:00"], jumat1: ["14:40", "16:30"], shift2: ["03:30", "04:30"] },
+  8:  { senKam1: ["14:40", "15:45"], jumat1: ["14:40", "16:15"], shift2: ["03:30", "04:15"] },
   9:  { senKam1: ["16:15", "17:15"], jumat1: ["16:45", "17:15"], shift2: ["05:00", "06:00"] },
   10: { senKam1: ["17:15", "18:15"], jumat1: ["17:15", "18:15"], shift2: ["06:00", "07:00"] },
   11: { senKam1: ["18:30", "19:30"], jumat1: ["18:30", "19:30"], shift2: null },
@@ -347,7 +355,8 @@ function pjJamKeMenit(t) { const [h, m] = String(t).split(":").map(Number); retu
 // dan sisa waktu di antaranya itulah breaknya.
 //
 // Shift 1 Senin-Kamis menghasilkan: 09:30-09:40 (10'), 11:50-12:30 (40'),
-// 14:30-14:40 (10'), 16:00-16:15 (15'), 18:15-18:30 (15').
+// 14:30-14:40 (10'), 15:45-16:15 (30' = planned stop 15' + break 15'),
+// 18:15-18:30 (15').
 function pjJendelaBreak(kunci) {
   const blok = [];
   for (let i = 1; i <= 11; i++) {
