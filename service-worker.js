@@ -5,7 +5,7 @@
 // ini cuma men-cache HTML/CSS/JS-nya, bukan data produksi.
 // =========================================================
 // Naikkan versi ini tiap ada perubahan besar supaya cache lama dibuang.
-const CACHE_NAME = "v441-menu-overtime";
+const CACHE_NAME = "v466-dandori-tutup";
 
 const SHELL_FILES = [
   "/login.html",
