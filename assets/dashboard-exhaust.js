@@ -774,7 +774,8 @@ function dashboardExhaust() {
         this.$nextTick(() => this.renderBulananCharts());
         const wasLoaded = this.bulananLoaded;
         await this.fetchBulanan({ silent: true });
-        if (!wasLoaded && this.activeTab === "bulanan") this.$nextTick(() => this.renderBulananCharts());
+        if (!wasLoaded && this.activeTab === "bulanan" && !this._bulananSama) this.$nextTick(() => this.renderBulananCharts());
+        this._bulananSama = false;
       }
       if (tab === "tahunan") {
         this.$nextTick(() => this.renderTahunanCharts());
@@ -786,8 +787,20 @@ function dashboardExhaust() {
         await this.loadKualitas({ instant: true });
       }
       if (tab === "attendance") {
-        await Promise.all([this.fetchAttendance(), this.fetchAttendanceDayCard(), this.fetchAttendanceLeave()]);
-        this.$nextTick(() => this.renderAttendanceCharts());
+        // Data bulan ini sudah ada di memori (prefetch / kunjungan sebelumnya) -> grafik
+        // langsung digambar, fetch jalan diam-diam di belakang. Belum ada -> isi diredupkan
+        // sebentar (bukan kotak kosong), lalu muncul halus.
+        const kunciAtt = this.attendanceYear + "-" + this.attendanceMonth;
+        const adaData = this._attMuat === kunciAtt;
+        if (adaData) this.$nextTick(() => this.renderAttendanceCharts());
+        else this.attendanceDim = true;
+        const sebelum = adaData ? JSON.stringify(this.attendance) : null;
+        try {
+          await Promise.all([this.fetchAttendance(), this.fetchAttendanceDayCard(), this.fetchAttendanceLeave()]);
+          this._attMuat = kunciAtt;
+        } finally { this.attendanceDim = false; }
+        // Datanya sama dengan yang sudah digambar -> grafik tidak digambar ulang.
+        if (!adaData || sebelum !== JSON.stringify(this.attendance)) this.$nextTick(() => this.renderAttendanceCharts());
         // Balik ke tab Attendance sementara toggle-nya masih di Tahunan
         // (mis. pindah tab lalu balik lagi) -- render ulang chart Rekap
         // Tahunan juga, fetch dulu kalau datanya belum ada.
@@ -828,6 +841,7 @@ function dashboardExhaust() {
     // migration_dashboard_bulanan.sql). Skeleton kosong dulu supaya
     // template tidak error sebelum data datang.
     // ---------------------------------------------------------------
+    bulananDim: false,     // true = isi LAMA tab Kontrol Downtime diredupkan sebentar saat ganti bulan/line/PIC. Buka pertama TIDAK diredupkan (belum ada isi lama yang perlu diredupkan -- yang tampak malah grafik kosong yang buram)
     bulananLoading: false, // skeleton "Memuat data" dinonaktifkan -- konten langsung tampil
     bulananLoaded: false,
     // Line (dxyLineFilterBulanan) yang dipakai waktu fetchBulanan()
@@ -852,6 +866,8 @@ function dashboardExhaust() {
     // Bulanan & Tahunan) -- FY = April attendanceYear s/d Maret
     // attendanceYear+1. Diisi oleh fetchAttendanceTahunan().
     attendanceTahunanLoading: false,
+    attendanceDim: false,   // true = isi tab Kontrol Attendance diredupkan sebentar (data sedang dimuat)
+    _attMuat: "",
     attendanceTahunanLoaded: false,
     _attendanceTahunanLoadedYear: null,
     attendanceTahunan: {
@@ -2003,7 +2019,39 @@ function dashboardExhaust() {
     dxySuppFilterBulanan: "ALL",
     PIC_REF: ["PE", "MESIN", "DIES", "QC", "PC-SUPP", "PROD", "PRESS"],
     MACHINES_REF: MACHINES,
+    // ---- Ingatan terakhir tab Kontrol Downtime ----
+    // Tiap halaman aplikasi ini berkas HTML sendiri, jadi pindah ke halaman
+    // lain lalu kembali = dashboard dimuat dari nol (grafik kosong sampai
+    // login & data selesai diambil). Hasil terakhir disimpan di browser;
+    // saat dibuka lagi, grafik langsung digambar dari simpanan itu, lalu
+    // data baru diambil diam-diam di belakang dan hanya menggambar ulang
+    // kalau isinya memang berbeda (tanpa kedip).
+    _bulananKunciCache() {
+      return this.bulananYear + "-" + this.bulananMonth + "|" + this.dxyLineFilterBulanan + "|" + this.dxySuppFilterBulanan;
+    },
+    bulananCacheMuat() {
+      try {
+        const raw = localStorage.getItem("dx_bulanan_cache_v1");
+        if (!raw) return;
+        const c = JSON.parse(raw);
+        if (!c || c.k !== this._bulananKunciCache() || !c.d || !Array.isArray(c.d.dayLabels) || !c.d.dayLabels.length) return;
+        if (Date.now() - (c.t || 0) > 24 * 3600 * 1000) return;   // lebih dari sehari: jangan dipakai
+        this.bulanan = c.d;
+        this._bulananJsonCache = JSON.stringify(c.d);
+        this._bulananDariCache = true;
+        this.$nextTick(() => this.renderBulananCharts());
+      } catch (e) { /* simpanan rusak/penuh -> abaikan, muat seperti biasa */ }
+    },
+    bulananCacheSimpan() {
+      try {
+        localStorage.setItem("dx_bulanan_cache_v1", JSON.stringify({ k: this._bulananKunciCache(), t: Date.now(), d: this.bulanan }));
+      } catch (e) { /* kuota penuh -> tidak masalah */ }
+    },
+    _bulananJsonCache: null,
+    _bulananDariCache: false,
+    _bulananSama: false,
     async init() {
+      this.bulananCacheMuat();
       this.pasangUkurSatuLayar();
       // Tab bisa berpindah dari mana saja, bukan cuma dari tombolnya,
       // jadi pengukuran digantung ke perubahan nilainya langsung.
@@ -2044,6 +2092,33 @@ function dashboardExhaust() {
       // (tidak ada "Memuat data"). Tidak menggambar apa pun selama tab
       // tersebut belum dibuka.
       this.prefetchOtherTabs();
+      this.prefetchPlan();
+      this.prefetchAttendance();
+    },
+    // Plan Harian & grafik Control Stock disiapkan di belakang juga (paralel, tidak antre di
+    // belakang tab lain), supaya buka pertamanya langsung tampil tanpa layar kosong / "Memuat...".
+    // Kontrol Attendance juga disiapkan di belakang (jalur sendiri, paralel).
+    async prefetchAttendance() {
+      try {
+        if (!this.bolehLihatTab("attendance")) return;
+        await new Promise((r) => setTimeout(r, 1500));
+        if (this.activeTab === "attendance" || this._attMuat) return;
+        const kunci = this.attendanceYear + "-" + this.attendanceMonth;
+        await Promise.all([this.fetchAttendance(), this.fetchAttendanceDayCard(), this.fetchAttendanceLeave()]);
+        this._attMuat = kunci;
+      } catch (e) {
+        console.error("Prefetch Attendance gagal:", e);
+      }
+    },
+    async prefetchPlan() {
+      try {
+        if (!this.bolehLihatTab("plan_harian")) return;
+        await new Promise((r) => setTimeout(r, 1200));   // beri jalan dulu untuk tampilan pertama
+        if (this.activeTab !== "plan_harian") await this.fetchPlanHarian(true);
+        if (this.activeTab !== "plan_harian") await this.cswMuat(true);
+      } catch (e) {
+        console.error("Prefetch Plan Harian gagal:", e);
+      }
     },
     async prefetchOtherTabs() {
       try {
@@ -2799,7 +2874,7 @@ function dashboardExhaust() {
     // -----------------------------------------------------------------
     async fetchBulanan(opts = {}) {
       if (this.bulananLoaded && this._bulananLoadedLine === this.dxyLineFilterBulanan
-          && this._bulananLoadedPic === this.dxySuppFilterBulanan) return;
+          && this._bulananLoadedPic === this.dxySuppFilterBulanan) { this.bulananDim = false; return; }
       // silent=true dipakai oleh refresh realtime -- data tetap diambil ulang,
       // tapi TIDAK menampilkan skeleton "Memuat data..." (yang bikin seluruh
       // panel sempat blank/kedip karena x-if melepas-lalu-pasang ulang DOM).
@@ -3179,6 +3254,13 @@ function dashboardExhaust() {
           downtimeTerbesar,
           downtimeTerbesarBulan,
         };
+        // Isinya sama dengan simpanan yang sudah digambar -> tidak perlu
+        // menggambar ulang (menghindari grafik berkedip/animasi dua kali).
+        const _jsonBaru = JSON.stringify(this.bulanan);
+        this._bulananSama = this._bulananDariCache && _jsonBaru === this._bulananJsonCache;
+        this._bulananJsonCache = _jsonBaru;
+        this._bulananDariCache = false;
+        this.bulananCacheSimpan();
         this.bulananLoaded = true;
         this.dxySuksesMuat();
         this._bulananLoadedLine = this.dxyLineFilterBulanan;
@@ -3187,6 +3269,7 @@ function dashboardExhaust() {
         this.dxyGagalMuat(e);
       } finally {
         if (!opts.silent) this.bulananLoading = false;
+        this.bulananDim = false;
       }
     },
     async fetchTahunan(opts = {}) {
@@ -3895,7 +3978,8 @@ function dashboardExhaust() {
         this.$nextTick(() => this.renderAttendanceTahunanChart());
         return;
       }
-      await this.fetchAttendance();
+      this.attendanceDim = true;
+      try { await this.fetchAttendance(); this._attMuat = this.attendanceYear + "-" + this.attendanceMonth; } finally { this.attendanceDim = false; }
       this.$nextTick(() => this.renderAttendanceCharts());
     },
     // Toggle Bulanan/Tahunan di tab Kontrol Attendance. Balik ke Bulanan
@@ -4268,6 +4352,7 @@ function dashboardExhaust() {
       // juga tidak pernah panggil destroyKualitasCharts() saat ganti
       // periode -- destroy cuma perlu terjadi saat PINDAH TAB (lihat
       // setTab()), bukan saat ganti Bulan/Tahun/Line di tab yang sama.
+      this.bulananDim = true;     // redupkan isi lama sampai data periode baru siap
       this.bulananLoaded = false; // paksa fetch ulang periode baru
       // TIDAK set bulananLoading = true di sini -- kalau di-set, Alpine
       // akan membongkar total <template x-if="!bulananLoading"> (skeleton
@@ -4308,6 +4393,7 @@ function dashboardExhaust() {
       // ditangani otomatis di dalam renderBulananCharts() tepat sebelum
       // chart baru dibuat, jadi tidak ada jeda blank sambil nunggu
       // fetchBulanan() selesai.
+      this.bulananDim = true;
       this.bulananLoaded = false; // paksa fetch ulang dengan line baru
       // Sama seperti onBulananPeriodChange() -- TIDAK set bulananLoading
       // = true di sini supaya template dashboard tidak di-unmount/mount
@@ -4320,6 +4406,7 @@ function dashboardExhaust() {
     // sama persis dengan onBulananLineFilterChange() di atas supaya
     // perilakunya (tanpa kedip / tanpa skeleton) juga sama.
     async onBulananSuppFilterChange() {
+      this.bulananDim = true;
       this.bulananLoaded = false;   // paksa ambil ulang dengan PIC baru
       await this.fetchBulanan({ silent: true });
       this.qcColFilters = { ...this.qcColFilters, bulananDowntime: {}, bulananTopProblem: {} };
@@ -6925,6 +7012,11 @@ function dashboardExhaust() {
     cswData: {},           // { fiid: { lapis: { tanggal: qty } } }
     cswLoading: false,
     cswError: "",
+    // Mode simulasi IN ( Produksi ) -- diatur di perencanaan-produksi.html (DATA IN & OUT).
+    // Grafik di sini ikut memakai angka simulasi selama mode itu aktif.
+    cswSim: { aktif: false, oleh: "", versi: 0, nilai: {} },
+    cswInAsli: {},         // IN asli per FIID, sebelum ditimpa simulasi
+    _cswPantauHitung: 0,
     // ===== SUB: CONTROL DELIVERY =====
     // Kerangka dulu, angkanya menyusul. Daftar partnya diambil dari
     // sumber yang sama dengan DATA IN & OUT (forecast_part_bulanan),
@@ -7032,7 +7124,7 @@ function dashboardExhaust() {
         this.$nextTick(() => { this.cswAturLengket(); this.cswGambarSemua(); });
         return;
       }
-      this.cswLoading = true;
+      this.cswLoading = true;   // kartu lama TIDAK dibuang: tampilan hanya diredupkan (lihat HTML)
       this.cswError = "";
       const [th, bl] = periode.split("-").map(Number);
       const akhir = CSW_TGL(th, bl, new Date(th, bl, 0).getDate());
@@ -7041,7 +7133,7 @@ function dashboardExhaust() {
       // lewat assets/stock-balance.js -- berkas yang sama yang dipakai
       // tabel DATA IN & OUT, supaya grafik dan tabel tidak bisa
       // berselisih angka.
-      const [bulanan, harian, produksi, rencana] = await Promise.all([
+      const [bulanan, harian, produksi, rencana, sim] = await Promise.all([
         supabaseClient.from("forecast_part_bulanan")
           .select("fiid,part_number,end_stock,urutan")
           .eq("periode", periode)
@@ -7051,6 +7143,7 @@ function dashboardExhaust() {
           periode, akhir),
         sbAmbilProduksi(supabaseClient, th, bl),
         sbAmbilDeliveryPlan(supabaseClient, null, periode, akhir),
+        sbAmbilSimulasi(supabaseClient, th, bl),
       ]);
       this.cswLoading = false;
 
@@ -7072,10 +7165,16 @@ function dashboardExhaust() {
       const perPart = produksi.error ? {} : (produksi.data || {});
       // Rencana kirim dikunci lewat FIID (kolom `uniq` di delivery_plan).
       const perRencana = rencana.error ? {} : (rencana.data || {});
+      // Simulasi gagal dibaca / tabel belum ada -> tampil seperti biasa.
+      this.cswSim = sim.error ? { aktif: false, oleh: "", versi: 0, nilai: {} }
+        : { aktif: sim.aktif, oleh: sim.oleh, versi: sim.versi, nilai: sim.nilai };
+      const inAsli = {};
       for (const r of rows) {
         const part = grid[r.fiid] || (grid[r.fiid] = {});
         const pn = String(r.part_number || "").trim();
         if (perPart[pn]) part.in_produksi = { ...perPart[pn] };
+        inAsli[r.fiid] = part.in_produksi ? { ...part.in_produksi } : {};
+        if (this.cswSim.aktif && this.cswSim.nilai[r.fiid]) part.in_produksi = sbInGabungSimulasi(inAsli[r.fiid], this.cswSim.nilai[r.fiid]);
         if (perRencana[r.fiid]) part.delivery_plan = { ...perRencana[r.fiid] };
         // Balance dihitung SESUDAH produksi tertempel, dan rencana kirim
         // TIDAK ikut dihitung: yang mengurangi stok itu kiriman yang
@@ -7092,6 +7191,7 @@ function dashboardExhaust() {
         ? rusak.join(" | ") + " -- sisanya tetap digambar."
         : "";
 
+      this.cswInAsli = inAsli;
       this.cswRows = rows;
       this.cswData = grid;
       this.cswSudahMuat = periode;
@@ -7446,12 +7546,35 @@ function dashboardExhaust() {
     // pergantian detik.
     cswMulaiPantau() {
       if (this._cswTimer) return;
+      // Detak 15 detik: cek simulasi. Cek pergantian bulan tetap tiap 5 menit (ke-20).
       this._cswTimer = setInterval(() => {
         if (this.activeTab !== "plan_harian" || this.planSub !== "grafik") return;
+        this.cswSimPantau();
+        this._cswPantauHitung = (this._cswPantauHitung + 1) % 20;
+        if (this._cswPantauHitung !== 0) return;
         // Jangan menyeret balik kalau user sedang sengaja melihat bulan lain.
         if (!this.cswOtomatis) return;
         if (this.cswPeriodeHariIni() !== this.cswSudahMuat) this.cswMuat(true);
-      }, 300000);
+      }, 15000);
+    },
+    // Ada yang memulai / mengubah / menghentikan simulasi? Kalau ya, hitung ulang IN + Balance dan gambar ulang.
+    async cswSimPantau() {
+      if (document.hidden || this.cswLoading || !this.cswRows.length || !this.cswSudahMuat) return;
+      const st = await sbStatusSimulasi(supabaseClient);
+      if (st.error) return;
+      if (st.aktif === this.cswSim.aktif && (!st.aktif || st.versi === this.cswSim.versi)) return;
+      const [th, bl] = this.cswSudahMuat.split("-").map(Number);
+      const sim = await sbAmbilSimulasi(supabaseClient, th, bl);
+      if (sim.error) return;
+      this.cswSim = { aktif: sim.aktif, oleh: sim.oleh, versi: sim.versi, nilai: sim.nilai };
+      for (const r of this.cswRows) {
+        const part = this.cswData[r.fiid] || (this.cswData[r.fiid] = {});
+        const gab = sbInGabungSimulasi(this.cswInAsli[r.fiid], this.cswSim.aktif ? this.cswSim.nilai[r.fiid] : null);
+        if (Object.keys(gab).length) part.in_produksi = gab; else delete part.in_produksi;
+        const bal = sbHitungBalance(r.end_stock, part, th, bl);
+        if (bal) part.balance = bal; else delete part.balance;
+      }
+      this.$nextTick(() => this.cswGambarSemua());
     },
     // Mengukur tinggi tiap lapis kepala yang menempel, lalu memasangnya
     // sebagai variabel CSS. Diukur, bukan ditulis mati: di layar sempit
@@ -7519,6 +7642,7 @@ function dashboardExhaust() {
     planPartMaster: [],   // daftar part number dari master (dipakai supaya
                           // barisnya tetap tampil walau belum ada plan)
     planLoading: false,
+    planGanti: false,       // true = angka lama diredupkan sementara data tanggal baru dimuat
 
     // ---------- Edit plan DI TEMPAT (tanpa pindah halaman) ----------
     // Dulu tombol "Edit Plan" melempar ke plan-produksi.html. Halaman itu
@@ -7679,6 +7803,7 @@ function dashboardExhaust() {
         this.planDraftAwal = {}; this.planDraftBacklogAwal = {};
         this.planMsgError = false;
         this.planMsg = "";
+        this._planCache = {};   // sesudah simpan, simpanan tanggal lain tidak berlaku lagi
         await this.fetchPlanHarian();
       } catch (e) {
         this.planMsgError = true;
@@ -7757,6 +7882,7 @@ function dashboardExhaust() {
         // sekali dan angkanya diam-diam tidak tersimpan.
         this.planMsgError = false;
         this.planMsg = "";
+        this._planCache = {};   // sesudah simpan, simpanan tanggal lain tidak berlaku lagi
         await this.fetchPlanHarian();
       } catch (e) {
         this.planMsgError = true;
@@ -7767,8 +7893,59 @@ function dashboardExhaust() {
     },
 
     // diam = true: muat ulang di belakang layar (tanpa mengosongkan halaman).
+    // Tampilan lama TIDAK dikosongkan saat ganti tanggal: isinya tetap ada sampai
+    // data baru siap (tanpa kedip). Tanggal yang pernah dibuka langsung tampil
+    // dari simpanan sementara, lalu disegarkan diam-diam di belakang.
+    _planSnap(tgl) { return (this._planCache || (this._planCache = {}))[tgl]; },
+    _planSimpanSnap(tgl) {
+      (this._planCache || (this._planCache = {}))[tgl] = {
+        planOtomatis: this.planOtomatis, planOtoError: this.planOtoError, planManualError: this.planManualError,
+        planOtoRows: this.planOtoRows, planOtoBacklogRows: this.planOtoBacklogRows, planAwalMap: this.planAwalMap,
+        planManualSet: this.planManualSet, planRows: this.planRows, planBacklogRows: this.planBacklogRows,
+        planActualRows: this.planActualRows, waktu: Date.now(),
+      };
+    },
+    // Plan Result yang tampil disimpan otomatis ke database (per tanggal), supaya halaman
+    // Input Produksi tiap mesin bisa menampilkannya untuk leader (PART NO | PLAN | ACTUAL).
+    // Hanya dikirim bila isinya berubah, dan TIDAK pernah dikirim kalau hitungan gagal
+    // (supaya hasil yang sudah tersimpan tidak tertimpa kosong).
+    async planSnapKirim(tgl) {
+      try {
+        if (this._planSnapMati || this.planOtoError) return;
+        const hariIni = localDateStr(new Date());
+        const selisih = Math.round((new Date(tgl + "T00:00:00") - new Date(hariIni + "T00:00:00")) / 86400000);
+        if (!(selisih >= -7 && selisih <= 7)) return;
+        const rows = (this.planRows || [])
+          .filter((r) => r.mesin && r.mesin !== PLAN_KODE_BACKLOG && r.qty_rencana !== null && r.qty_rencana !== undefined && r.qty_rencana !== "" && Number.isFinite(Number(r.qty_rencana)) && (Number(r.shift) === 1 || Number(r.shift) === 2))
+          .map((r) => ({ mesin: r.mesin, shift: Number(r.shift), part_number: r.part_number, qty: Math.round(Number(r.qty_rencana)) }));
+        const sidik = JSON.stringify(rows.slice().sort((a, b) => (a.mesin + a.shift + a.part_number).localeCompare(b.mesin + b.shift + b.part_number)));
+        const catatan = this._planSnapSidik || (this._planSnapSidik = {});
+        if (catatan[tgl] === sidik) return;
+        const { error } = await supabaseClient.rpc("plan_snapshot_simpan", { p_tanggal: tgl, p_rows: rows });
+        if (error) {
+          // SQL belum dijalankan / akun tamu: berhenti mencoba, jangan mengganggu tampilan.
+          if (/plan_snapshot_simpan|schema cache|does not exist|Tidak diizinkan/i.test(error.message || "")) this._planSnapMati = true;
+          console.warn("Simpan Plan Result untuk halaman mesin gagal:", error.message);
+          return;
+        }
+        catatan[tgl] = sidik;
+      } catch (e) { console.warn("Simpan Plan Result untuk halaman mesin gagal:", e); }
+    },
+    _planTerapkanSnap(sn) { for (const k of Object.keys(sn)) if (k !== "waktu") this[k] = sn[k]; },
     async fetchPlanHarian(diam) {
-      if (!diam) this.planLoading = true;
+      const tglMinta = this.planTanggal;
+      const snap = diam ? null : this._planSnap(tglMinta);
+      // Sudah pernah memuat sebelumnya -> jangan kosongkan halaman, cukup redupkan sebentar.
+      const adaIsi = !!this._planPernahMuat;
+      let timerRedup = null;
+      if (snap) {
+        this._planTerapkanSnap(snap);
+        this.$nextTick(() => this.renderPlanKapasitas());
+      } else if (!diam && !adaIsi) {
+        this.planLoading = true;
+      } else if (!diam) {
+        timerRedup = setTimeout(() => { this.planGanti = true; }, 250);
+      }
       const seq = (this._planSeq = (this._planSeq || 0) + 1);
       // Master part number cukup diambil sekali per sesi -- isinya jarang
       // berubah, dan dipakai tiap ganti tanggal.
@@ -7813,8 +7990,12 @@ function dashboardExhaust() {
           this.planBacklogRows = backlogRes.data || [];
           this.planActualRows  = actRes.data    || [];
         }
+        this._planSimpanSnap(tglMinta);
+        this._planPernahMuat = true;
+        this.planSnapKirim(tglMinta);
       } finally {
-        if (seq === this._planSeq) this.planLoading = false;
+        if (timerRedup) clearTimeout(timerRedup);
+        if (seq === this._planSeq) { this.planLoading = false; this.planGanti = false; }
       }
       // Digambar setelah tabelnya selesai dirender, supaya canvas-nya
       // sudah ada dan ukurannya sudah pasti.
@@ -8199,6 +8380,7 @@ function dashboardExhaust() {
           if (errPart) throw errPart;
         }
 
+        this._planCache = {};
         await Promise.all([this.fetchPlanCapa(), this.fetchPlanMasterPart()]);
         this.planCapaOpen = false;
         this.planCapaDraft = {};
@@ -8262,8 +8444,6 @@ function dashboardExhaust() {
         return;
       }
       if (typeof Chart === "undefined") return;
-      if (this.planKapasitasChart) this.planKapasitasChart.destroy();
-      this.planKapasitasChart = null;
       // Grafik tetap digambar walau semua angkanya 0, supaya nama line
       // (E-02..E-07) selalu kelihatan.
       const mesinKeys = MACHINES.map((m) => m.key);
@@ -8320,11 +8500,33 @@ function dashboardExhaust() {
       const langkah = tertinggi > 1000 ? 100 : 50;
       const batasAtas = tertinggi > 0 ? Math.ceil((tertinggi * 1.08) / langkah) * langkah : 10;
 
+      // Grafik yang sama masih menempel di canvas yang sama (mis. ganti tanggal):
+      // perbarui isinya di tempat -- tanpa dihancurkan, jadi tidak berkedip.
+      // Alpine membungkus properti dengan Proxy; Chart.js harus dipegang yang aslinya.
+      const lama = this.planKapasitasChart ? window.Alpine.raw(this.planKapasitasChart) : null;
+      // Isi grafik persis sama dengan yang sedang tampil (sering: segarkan otomatis / data
+      // yang sama tiba lagi) -> jangan disentuh sama sekali, supaya tidak berkedip.
+      const sidik = JSON.stringify([mesinKeys, datasets.map((d) => [d.label, d.type || "bar", d.data, d.backgroundColor, d.borderColor]), batasAtas, cssVar("--text")]);
+      if (lama && lama.canvas === canvas && lama.ctx && document.body.contains(canvas) && this._planKapSidik === sidik) return;
+      this._planKapSidik = sidik;
+      if (lama && lama.canvas === canvas && lama.ctx && document.body.contains(canvas)) {
+        lama.data.labels = mesinKeys;
+        lama.data.datasets = datasets;
+        lama.options.plugins.legend.display = datasets.length > 0;
+        lama.options.scales.y.max = batasAtas;
+        lama.options.scales.yCapa.max = batasAtas;
+        lama.update("none");   // tanpa animasi
+        return;
+      }
+      // Canvas baru / grafik lama sudah lepas: hancurkan sisa-sisanya, gambar dari awal.
+      try { if (lama) lama.destroy(); } catch (e) { /* abaikan */ }
+      try { const sisa = Chart.getChart(canvas); if (sisa) sisa.destroy(); } catch (e) { /* abaikan */ }
+      this.planKapasitasChart = null;
       this.planKapasitasChart = new Chart(canvas, {
         type: "bar",
         data: { labels: mesinKeys, datasets },
         options: {
-          responsive: true, maintainAspectRatio: false,
+          responsive: true, maintainAspectRatio: false, animation: false,
           plugins: {
             title: {
               display: true,

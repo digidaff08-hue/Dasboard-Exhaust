@@ -1,0 +1,23 @@
+/* Tabel PART NO | PLAN | ACTUAL di form Input Produksi Per Jam (posisi sama dengan rekap lama) */
+.pj-rekap.pj-plan{max-height:168px}
+.pj-rekap.pj-plan table{border:1px solid var(--text-dim,#5b6773);min-width:300px;font-size:12px}
+.pj-rekap.pj-plan th,.pj-rekap.pj-plan td{padding:3px 12px;text-align:center;border-right:1px solid var(--text-dim,#5b6773);white-space:nowrap}
+.pj-rekap.pj-plan th:last-child,.pj-rekap.pj-plan td:last-child{border-right:0;text-align:center}
+.pj-rekap.pj-plan thead th{font-weight:500;font-size:12px;letter-spacing:.3px;text-transform:none;color:inherit;border-bottom:1px solid var(--text-dim,#5b6773)}
+.pj-rekap.pj-plan tbody td{border-bottom:1px dotted var(--text-dim,#5b6773)}
+.pj-rekap.pj-plan tbody tr:last-child td{border-bottom:0}
+.pj-rekap.pj-plan td:first-child{text-align:left;font-variant-numeric:normal}
+.pj-rekap.pj-plan td:nth-child(n+2){font-variant-numeric:tabular-nums}
+.pj-rekap.pj-plan td.pj-plan-ok{font-weight:700;color:#059669}
+.pj-rekap.pj-plan td.pj-plan-kosong{text-align:center;color:var(--text-dim,#5b6773);font-size:11px;padding:8px 12px;border-right:0}
+@media (max-width:760px){ .pj-rekap.pj-plan table{min-width:0;font-size:11px} .pj-rekap.pj-plan th,.pj-rekap.pj-plan td{padding:2px 8px} }
+
+/* Halaman depan: tabel PART NO | PLAN (tanpa ACTUAL) */
+.pj-depan-plan{margin-top:14px}
+.pj-depan-judul{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.pj-depan-judul .panel-subtitle{margin:0}
+.pj-depan-shift{margin-left:auto;display:inline-flex;gap:6px}
+.pj-depan-shift .btn-ghost.on{background:#2563eb;color:#fff;border-color:#2563eb}
+.pj-depan-plan .pj-rekap.pj-plan{max-height:none;overflow:visible}
+.pj-depan-plan .pj-rekap.pj-plan table{min-width:260px;max-width:420px}
+.pj-depan-plan .pj-rekap.pj-plan td,.pj-depan-plan .pj-rekap.pj-plan th{font-size:13px;padding:5px 14px}

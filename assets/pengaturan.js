@@ -114,3 +114,45 @@
   };
   apply(load());
 })();
+
+// ---------------------------------------------------------------------------
+// Menu "Input Overtime" di sidebar SEMUA halaman.
+// Dipasang dari sini (file ini dimuat oleh semua halaman bermenu) supaya
+// tidak perlu menyunting puluhan HTML satu per satu. Caranya: link
+// "Input Attendance" disalin, diganti tujuan/ikon/tulisannya, lalu ditaruh
+// tepat di bawahnya. Aturan tampilnya ikut salinan itu (x-show
+// isLeaderOrAdmin -> hanya Leader & Admin), dan Alpine memprosesnya seperti
+// menu lain. Halaman yang sudah punya link Input Overtime sendiri dilewati.
+// ---------------------------------------------------------------------------
+(function () {
+  var IKON = '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/><path d="M19 3v4h-4"/>';
+  function pasang() {
+    try {
+      if (document.querySelector('a.sidebar-link[href$="input-overtime.html"]')) return;
+      var asal = document.querySelector('a.sidebar-link[href$="input-attendance.html"]');
+      if (!asal || !asal.parentNode) return;
+      var a = asal.cloneNode(true);
+      a.setAttribute("href", asal.getAttribute("href").replace(/input-attendance\.html$/, "input-overtime.html"));
+      a.setAttribute("title", "Input Overtime");
+      a.classList.remove("active");
+      a.removeAttribute("aria-current");
+      var svg = a.querySelector("svg");
+      if (svg) svg.innerHTML = IKON;
+      // Ganti tulisan "Input Attendance" (di span mana pun ia berada).
+      var jalan = document.createTreeWalker(a, NodeFilter.SHOW_TEXT, null);
+      var n, ganti = false;
+      while ((n = jalan.nextNode())) {
+        if (/Input Attendance/i.test(n.nodeValue)) { n.nodeValue = n.nodeValue.replace(/Input Attendance/i, "Input Overtime"); ganti = true; }
+      }
+      if (!ganti) return;   // bentuk link tidak dikenal -> jangan pasang yang aneh
+      asal.parentNode.insertBefore(a, asal.nextSibling);
+      if (window.Alpine && typeof window.Alpine.initTree === "function" && asal.closest("[x-data]")) window.Alpine.initTree(a);
+    } catch (e) { /* menu tambahan gagal -> halaman tetap jalan seperti biasa */ }
+  }
+  var sudah = false;
+  function sekali() { if (sudah) return; sudah = true; pasang(); }
+  // Utama: setelah Alpine selesai memproses halaman (supaya salinannya ikut diproses).
+  document.addEventListener("alpine:initialized", sekali);
+  // Cadangan untuk halaman tanpa Alpine / kalau event di atas tidak datang.
+  window.addEventListener("load", function () { setTimeout(sekali, 0); });
+})();

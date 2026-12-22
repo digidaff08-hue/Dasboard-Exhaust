@@ -266,3 +266,68 @@ async function sbAmbilProduksi(client, tahun, bulan, lines) {
   }
   return { data: hasil, asli, manual, manualError, error: null };
 }
+
+// ═══════════ MODE SIMULASI (IN ( Produksi )) ═══════════
+// Angka simulasi disimpan di database (tabel plan_simulasi_status / plan_simulasi_in)
+// supaya semua komputer melihat hal yang sama. Data asli di production_log tidak
+// pernah diubah. Keluar dari mode simulasi menghapus semua angka simulasi.
+
+/** Tanggal hari produksi sekarang ("YYYY-MM-DD"). Hari produksi mulai 07:00,
+ *  jadi pukul 03:00 masih termasuk hari kemarin. */
+function sbTanggalProduksiKini() {
+  const x = new Date(Date.now() - 7 * 3600 * 1000);
+  return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0");
+}
+
+/** Hari yang boleh diubah saat simulasi: hari produksi ini dan sesudahnya. */
+function sbHariBolehSimulasi(tahun, bulan, d) {
+  const tgl = tahun + "-" + String(bulan).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+  return tgl >= sbTanggalProduksiKini();
+}
+
+/** Status ringan (untuk pemeriksaan berkala): { aktif, versi, error }. */
+async function sbStatusSimulasi(client) {
+  const { data, error } = await client.from("plan_simulasi_status").select("versi").eq("id", 1).maybeSingle();
+  if (error) return { aktif: false, versi: 0, error };
+  return { aktif: !!data, versi: data ? Number(data.versi) || 0 : 0, error: null };
+}
+
+/**
+ * Ambil status + angka simulasi untuk satu bulan.
+ * @returns {{aktif:boolean, oleh:string, sejak:string|null, versi:number,
+ *            nilai:object, error:*}}  nilai = { fiid: { d: qty } }
+ *  Tabel belum dibuat -> aktif false (aplikasi jalan seperti biasa).
+ */
+async function sbAmbilSimulasi(client, tahun, bulan) {
+  const kosong = { aktif: false, oleh: "", sejak: null, versi: 0, nilai: {}, error: null };
+  const st = await client.from("plan_simulasi_status").select("oleh_nama,sejak,versi").eq("id", 1).maybeSingle();
+  if (st.error) return { ...kosong, error: st.error };
+  if (!st.data) return kosong;
+  const mulai = tahun + "-" + String(bulan).padStart(2, "0") + "-01";
+  const akhir = tahun + "-" + String(bulan).padStart(2, "0") + "-" + String(new Date(tahun, bulan, 0).getDate()).padStart(2, "0");
+  const UKURAN = 1000, BATAS = 60, nilai = {};
+  for (let putaran = 0; putaran < BATAS; putaran++) {
+    const dari = putaran * UKURAN;
+    const { data, error } = await client.from("plan_simulasi_in")
+      .select("fiid,tanggal,qty")
+      .gte("tanggal", mulai).lte("tanggal", akhir)
+      .order("fiid", { ascending: true }).order("tanggal", { ascending: true })
+      .range(dari, dari + UKURAN - 1);
+    if (error) return { ...kosong, error };
+    const potongan = data || [];
+    for (const r of potongan) {
+      const d = Number(String(r.tanggal).slice(8, 10));
+      if (!d) continue;
+      (nilai[r.fiid] || (nilai[r.fiid] = {}))[d] = Number(r.qty);
+    }
+    if (potongan.length < UKURAN) break;
+  }
+  return { aktif: true, oleh: st.data.oleh_nama || "", sejak: st.data.sejak || null, versi: Number(st.data.versi) || 0, nilai, error: null };
+}
+
+/** IN ( Produksi ) yang berlaku: angka simulasi menimpa data asli, per hari. */
+function sbInGabungSimulasi(inAsli, simFiid) {
+  const asli = inAsli || {};
+  if (!simFiid) return { ...asli };
+  return { ...asli, ...simFiid };
+}

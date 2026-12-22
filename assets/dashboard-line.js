@@ -546,13 +546,54 @@
         this.dekiSiap = false; this.activeTab = tab; this.perfSegarkan(); this.muatPerjam(); this.muatFoto(); this.mulaiRealtime(); await this.muat();
       },
 
-      async muat(senyap) {
+      // ---- Ingatan data mentah sebulan (supaya buka/kembali tampil seketika) ----
+      // Yang disimpan adalah jawaban mentah dari server, BUKAN hasil hitungan:
+      // dengan begitu hitungan & gambarnya tetap lewat kode yang sama persis,
+      // dan pemilih Shift tetap bebas (shift tidak ikut di kunci).
+      // Dipakai begini: gambar dulu dari simpanan -> ambil data baru di
+      // belakang -> kalau isinya sama, tidak digambar ulang (tanpa kedip).
+      _mentahKunci(line, y, m) { return "dl_mentah_v1|" + line + "|" + y + "-" + m; },
+      mentahCacheAmbil(line, y, m) {
+        try {
+          const raw = localStorage.getItem(this._mentahKunci(line, y, m));
+          if (!raw) return null;
+          const i = raw.indexOf("\n");
+          if (i < 0 || !(Date.now() - Number(raw.slice(0, i)) < 24 * 3600 * 1000)) return null;   // lebih dari sehari: jangan dipakai
+          const json = raw.slice(i + 1);
+          return { json, mentah: JSON.parse(json) };
+        } catch (e) { return null; }
+      },
+      mentahCacheSimpan(line, y, m, json) {
+        const awalan = "dl_mentah_v1|";
+        try {
+          localStorage.setItem(this._mentahKunci(line, y, m), Date.now() + "\n" + json);
+          // Simpan paling banyak 5 entri (line/bulan), yang terlama dibuang.
+          const daftar = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.indexOf(awalan) === 0) daftar.push({ k, t: Number((localStorage.getItem(k) || "").split("\n")[0]) || 0 });
+          }
+          daftar.sort((a, b) => b.t - a.t).slice(5).forEach((x) => localStorage.removeItem(x.k));
+        } catch (e) {
+          // Kuota penuh: kosongkan simpanan milik halaman ini saja, lalu lanjut tanpa simpanan.
+          try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.indexOf(awalan) === 0) localStorage.removeItem(k); } } catch (e2) {}
+        }
+      },
+
+      async muat(senyap, dariCache) {
         if (!this.bolehLihat() || typeof Chart === "undefined") return;
+        // Ada simpanan untuk line+bulan ini -> gambar SEKETIKA dari situ (diam-diam),
+        // lalu lanjut mengambil data terbaru di bawah ini.
+        let cacheJson = null;
+        if (!dariCache && !senyap) {
+          const c = this.mentahCacheAmbil(this.activeTab, this.tahun, this.bulan);
+          if (c) { cacheJson = c.json; senyap = true; await this.muat(true, c.mentah); }
+        }
         const token = (this._tok = (this._tok || 0) + 1);
         if (!senyap) this.memuat = true;
         this.pesan = "";
         const line = this.activeTab;
-        this.muatTop();
+        if (!dariCache) this.muatTop();
         const sh = Number(this.perjamShift) || 1;   // bottom Control Board ikut pemilih Shift di bar atas
         const y = this.tahun, m = this.bulan, n = this.jumlahHari;
         const awal = new Date(y, m - 1, 1), akhir = new Date(y, m, 1);
@@ -571,7 +612,7 @@
         semua.gsph = Array(n).fill(null); semua.gsphTarget = Array(n).fill(null); semua.qtyHari = Array(n).fill(0);
         const whHari = Array(n).fill(0), tgtHari = Array(n).fill(0);
         try {
-          const [prodRes, ngRes, repRes, spRes, tgRes, trRes, kpiRes] = await Promise.all([
+          const mentah = dariCache || await Promise.all([
             supabaseClient.rpc("dashboard_harian_produksi_shift", { p_start: awal.toISOString(), p_end: akhir.toISOString(), p_mesin: line }),
             ambilSemua("dashboard_qc_ng_detail_range_shift", { p_type_ng: "NG PRODUKSI", p_start: sAwal, p_end: sAkhir }),
             // Straightpass: stroke (qty) & repair diambil LANGSUNG dari production_log -- sumber yang sama
@@ -613,7 +654,15 @@
             supabaseClient.from("kpi_target").select("ng_ratio_target,straight_pass_target")
               .eq("tahun", y).eq("bulan", m).maybeSingle().then((r) => r, () => ({ data: null })),
           ]);
+          const [prodRes, ngRes, repRes, spRes, tgRes, trRes, kpiRes] = mentah;
           if (token !== this._tok) return;   // sudah ganti line/bulan lagi -> abaikan hasil lama
+          if (!dariCache) {
+            let json = null;
+            try { json = JSON.stringify(mentah); } catch (e) { /* tak bisa diserialkan -> tanpa simpanan */ }
+            if (json && !prodRes.error) this.mentahCacheSimpan(line, y, m, json);
+            // Isi sama dengan yang sudah digambar dari simpanan -> selesai, tidak usah hitung & gambar ulang.
+            if (cacheJson && json === cacheJson) { this.memuat = false; return; }
+          }
           // Di luar blok mana pun: target harus tetap terpasang walau bagian
           // lain gagal, dan harus DIKOSONGKAN waktu ganti bulan supaya kartu
           // tidak memakai target bulan sebelumnya.
@@ -794,6 +843,7 @@
         } catch (e) {
           console.error("Gagal memuat Dashboard Line:", e);
           this.pesan = "Gagal memuat data: " + (e.message || e);
+          if (cacheJson) { this.memuat = false; return; }   // tampilan dari simpanan tetap dipakai, jangan dikosongkan
         }
         if (token !== this._tok) return;
         this.data = hasil;

@@ -1021,6 +1021,24 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
 
     async init() {
       this.profile = profilCacheAmbil();   // tampilkan menu dulu dari ingatan, dikoreksi di bawah
+      // Papan Dekidaka di dalam Dashboard Line (dekidaka-line.html?solo=1):
+      // halaman induk SUDAH memeriksa login & hak akses. Dulu papan baru
+      // dibangun setelah dua kali bolak-balik ke server (peran + profil),
+      // sekarang langsung dibangun begitu sesi login ada di browser (tanpa
+      // jaringan). Pemeriksaan lengkap tetap jalan di belakang -- kalau
+      // gagal, halaman tetap dipantulkan seperti biasa -- dan datanya tetap
+      // dijaga RLS di server.
+      if (new URLSearchParams(location.search).get("solo") === "1") {
+        let sesi = null;
+        try { sesi = (await supabaseClient.auth.getSession()).data.session; } catch (e) { /* lanjut jalur biasa */ }
+        if (sesi) {
+          this.session = sesi;
+          this.loading = false;
+          this.dekidakaMulaiInline();
+          (async () => { try { const s2 = await requireAuth(); if (s2) await requireStaff(s2); } catch (e) {} })();
+          return;
+        }
+      }
       this.session = await requireAuth();
       if (!await requireStaff(this.session)) return;
       if (!this.session) return;
@@ -1062,6 +1080,7 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
         // ini -- jangan nunggu data tab lain / syncNow() / initRealtime()
         // lagi buat matiin layar "Memuat data...".
         this.loading = false;
+        this.pjDepanSegarkan();   // tabel Plan di halaman depan
 
         // Riwayat buat alur Mulai/Selesai (deteksi jeda di clickMulai & daftar
         // rencana) -- di belakang layar, tapi tercatat promise-nya.
@@ -1922,6 +1941,13 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
       this.dkdModalZoom = 1; // tiap buka selalu mulai dari "pas layar"
       this._dkdHeadHTerpakai = null; // paksa hitung ulang 2-tahap (lihat scaleDekidakaModalBoard)
       this.$nextTick(() => {
+        // Wadah papan (x-if) bisa belum terpasang kalau dipanggil sangat awal -> coba lagi sebentar.
+        if (!document.getElementById("dkdModalBoardWrap")) {
+          this._dkdBukaCoba = (this._dkdBukaCoba || 0) + 1;
+          if (this._dkdBukaCoba <= 40) setTimeout(() => this.openDekidakaModal(), 25);
+          return;
+        }
+        this._dkdBukaCoba = 0;
         this.buildDekidakaModalBoard();
         if (!this._dkdModalResizeHandler) {
           this._dkdModalResizeHandler = () => { if (this.dekidakaModalOpen) this.scaleDekidakaModalBoard(); };
@@ -2048,7 +2074,9 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
         });
         setTimeout(kirimZoom, 600);
       }
-      this.$nextTick(() => setTimeout(() => this.openDekidakaModal(), 100));
+      // Tanpa jeda 100 ms lagi: papan dibuka begitu tampilan siap
+      // (openDekidakaModal mencoba ulang sendiri kalau wadahnya belum ada).
+      this.$nextTick(() => this.openDekidakaModal());
     },
     closeDekidakaModal() {
       this.dekidakaModalOpen = false;
@@ -2117,7 +2145,8 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
       container.querySelector(".dkd-btn-pdf").addEventListener("click", () => this.dekidakaExportBoardPDF(container, line));
       requestAnimationFrame(() => this.scaleDekidakaModalBoard());
       // Dashboard Line (iframe inline): kabari halaman induk bahwa papan sudah siap tampil.
-      try { if (window.parent !== window && new URLSearchParams(location.search).get("inline") === "1") setTimeout(() => window.parent.postMessage({ dekidakaSiap: true }, "*"), 350); } catch (e) {}
+      // Dikirim dua frame setelah papan diskalakan (dulu menunggu 350 ms).
+      try { if (window.parent !== window && new URLSearchParams(location.search).get("inline") === "1") requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => window.parent.postMessage({ dekidakaSiap: true }, "*")))); } catch (e) {}
     },
     // Sama pola dgn dekidakaComputeScale() di dashboard-exhaust.html: skala
     // px pasti dihitung sekali (bukan ResizeObserver) tiap modal dibuka /
@@ -3366,6 +3395,9 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
       this.nonProduksiRows = data;
     },
     async fetchPlanning() {
+      // Planning Produksi manual (production_planning) sudah dihapus -- diganti tabel Plan Result.
+      return;
+      // eslint-disable-next-line no-unreachable
       const { data, error } = await supabaseClient.from("production_planning").select("*").eq("mesin", machineKey).order("jam_rencana_mulai", { ascending: true }).limit(200);
       if (!error && data) this.planningRows = data;
     },
@@ -4462,6 +4494,7 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
     pjHHMM(d) { return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); },
     pjShiftDari(d) { const m = d.getHours() * 60 + d.getMinutes(); return (m >= 7 * 60 && m < 19 * 60 + 30) ? "1" : "2"; },
     pjMuat() {
+      this.pjPlanMuat();   // tabel PART NO | PLAN | ACTUAL (tidak menahan pengisian form)
       const want = this.dbStasiun(this.pjStasiun);
       const dalam = (r) => !r._pending && (r.stasiun || null) === want && this.hariProduksiBaris(r) === this.pjTgl && this.pjShiftDari(new Date(r.waktu_awal)) === this.pjShift;
       const prod = (this.productionRows || []).filter(dalam).map((r) => {
@@ -4591,26 +4624,123 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
     pjTotalTarget() {
       return this.pjBaris.reduce((s, b) => s + (this.pjTargetJam(b) || 0), 0);
     },
-    // ---- Rekap Part No. SATU SHIFT (shift yang lagi dipilih saja) ----
-    // Dasarnya baris yang SUDAH TERSIMPAN, bukan isian yang masih di layar,
-    // supaya angkanya sama dengan yang ada di Riwayat.
-    // Saringannya sengaja memakai pjShiftDari() -- helper yang sama persis
-    // dengan yang dipakai pjMuat() untuk mengisi tabel di bawah. Jadi isi
-    // rekap ini dijamin selalu sama dengan baris yang tampil di layar:
-    // pindah ke Shift 2, rekapnya ikut mulai dari nol lagi.
-    pjRekapPart() {
-      const want = this.dbStasiun(this.pjStasiun), map = new Map();
-      (this.productionRows || []).forEach((r) => {
-        if (r._pending || (r.stasiun || null) !== want) return;
-        if (this.hariProduksiBaris(r) !== this.pjTgl) return;
-        if (!r.waktu_awal || this.pjShiftDari(new Date(r.waktu_awal)) !== this.pjShift) return;
-        const p = r.part_number || ""; if (!p) return;
-        map.set(p, (map.get(p) || 0) + (Number(r.qty) || 0));
-      });
-      return Array.from(map, ([part, qty]) => ({ part, qty }))
-        .sort((a, b) => b.qty - a.qty || a.part.localeCompare(b.part));
+    // ---- Tabel PART NO | PLAN | ACTUAL (shift yang lagi dipilih) ----
+    // PLAN  = angka Plan Result untuk line ini (disimpan otomatis oleh Dashboard Exhaust
+    //         -> Plan Harian ke tabel plan_result_snapshot), jadi SAMA dengan Data Plan Result.
+    // ACTUAL = angka kolom ACT di Data Plan Result (rpc plan_produksi_actual yang sama).
+    pjPlanSnap: [],          // baris plan line ini untuk tanggal pjTgl
+    pjPlanAct: [],           // baris aktual semua line untuk tanggal pjTgl
+    pjPlanInfo: null,        // {diperbarui} bila Plan Result tanggal itu sudah pernah disimpan
+    pjPlanStatus: "",        // "" | "memuat" | "belum_siap" | "gagal"
+    _pjPlanKunci: { snap: "", act: "", sidik: "" },
+    _pjPlanWaktu: { snap: 0, act: 0 },
+    _pjPlanSibuk: false,
+    _pjPlanUlang: false,
+    _pjPlanTimer: null,
+    pjPlanBaris() {
+      const sh = Number(this.pjShift), m = new Map();
+      const ambil = (part) => { if (!m.has(part)) m.set(part, { part, plan: 0, ada: false, act: 0 }); return m.get(part); };
+      (this.pjPlanSnap || []).forEach((r) => { if (Number(r.shift) === sh && r.qty !== null && r.qty !== undefined && Number.isFinite(Number(r.qty))) { const x = ambil(r.part_number); x.plan += Number(r.qty); x.ada = true; } });
+      (this.pjPlanAct || []).forEach((r) => { if (r.mesin === machineKey && Number(r.shift) === sh && Number(r.qty_aktual) > 0) ambil(r.part_number).act += Number(r.qty_aktual); });
+      return Array.from(m.values()).sort((a, b) => a.part.localeCompare(b.part)).map((r) => ({
+        part: r.part, ada: r.ada, plan: r.ada ? fmtNum(r.plan) : "-", act: r.act > 0 ? fmtNum(r.act) : "-",
+        kelas: r.plan > 0 && r.act >= r.plan ? "pj-plan-ok" : "",
+      }));
     },
-    pjRekapTotal() { return this.pjRekapPart().reduce((s, r) => s + r.qty, 0); },
+    pjPlanPesan() {
+      if (this.pjPlanStatus === "belum_siap") return "Tabel plan belum dibuat di database";
+      if (this.pjPlanStatus === "memuat" && !this.pjPlanInfo) return "Memuat plan\u2026";
+      if (this.pjPlanStatus === "gagal") return "Plan gagal dimuat";
+      if (!this.pjPlanInfo) return "Plan belum ada \u2014 buka Plan Harian di Dashboard Exhaust";
+      return "Tidak ada plan untuk shift ini";
+    },
+    // ---- Halaman depan (sebelum tombol Mulai): tabel PART NO | PLAN untuk hari produksi & shift saat ini ----
+    _pjDepanKunci: "",
+    pjDepanSegarkan(paksa) {
+      if (this.pjOpen) return;
+      const tgl = this.hariProduksiSekarang(), sh = this.pjShiftDari(new Date()), kunci = tgl + "|" + sh;
+      // Tanggal/shift hanya mengikuti jam saat jamnya berganti, supaya pilihan tombol Shift tidak ditimpa.
+      if (kunci !== this._pjDepanKunci) { this._pjDepanKunci = kunci; this.pjTgl = tgl; this.pjShift = sh; }
+      this.pjPlanMuat(paksa);
+    },
+    // Halaman depan: tanpa shift & tanpa ACTUAL -- semua part yang punya baris plan hari itu (shift 1 + 2 dijumlah),
+    // termasuk yang nilainya 0 / minus.
+    pjDepanBaris() {
+      const m = new Map();
+      (this.pjPlanSnap || []).forEach((r) => {
+        if (r.qty === null || r.qty === undefined || !Number.isFinite(Number(r.qty))) return;
+        m.set(r.part_number, (m.get(r.part_number) || 0) + Number(r.qty));
+      });
+      return Array.from(m.entries()).sort((x, y) => x[0].localeCompare(y[0])).map(([part, plan]) => ({ part, plan: fmtNum(plan) }));
+    },
+    pjDepanPesan() {
+      const p = this.pjPlanPesan();
+      return p === "Tidak ada plan untuk shift ini" ? "Tidak ada plan untuk hari ini" : p;
+    },
+    pjDepanLabel() {
+      const t = this.pjTgl || "";
+      return t ? "Hari produksi " + t.slice(8, 10) + "/" + t.slice(5, 7) + "/" + t.slice(0, 4) : "";
+    },
+    pjPlanTip() {
+      if (!this.pjPlanInfo || !this.pjPlanInfo.diperbarui) return "Plan dan Actual diambil dari Data Plan Result";
+      const t = new Date(this.pjPlanInfo.diperbarui), p2 = (n) => String(n).padStart(2, "0");
+      return "Plan dari Data Plan Result, disimpan " + p2(t.getDate()) + "/" + p2(t.getMonth() + 1) + " " + p2(t.getHours()) + ":" + p2(t.getMinutes());
+    },
+    // Dipanggil dari pjMuat() (jalan tiap data produksi berubah). Murah: hanya memuat
+    // ulang bila tanggal berganti, plan sudah > 60 dtk, atau isi produksi berubah.
+    async pjPlanMuat(paksa) {
+      const tgl = this.pjTgl;
+      if (!tgl) return;
+      if (!this._pjPlanTimer) {
+        this._pjPlanTimer = setInterval(() => { if (document.hidden) return; if (this.pjOpen) this.pjPlanMuat(true); else this.pjDepanSegarkan(true); }, 60000);
+      }
+      const kunci = this._pjPlanKunci, waktu = this._pjPlanWaktu, kini = Date.now();
+      const sidik = (this.productionRows || []).length + ":" + (this.productionRows || []).reduce((s, r) => s + (Number(r.qty) || 0), 0);
+      const perluSnap = paksa || kunci.snap !== tgl || kini - waktu.snap > 60000;
+      const perluAct = paksa || kunci.act !== tgl || kunci.sidik !== sidik || kini - waktu.act > 60000;
+      if (!perluSnap && !perluAct) return;
+      if (this._pjPlanSibuk) { this._pjPlanUlang = true; return; }
+      this._pjPlanSibuk = true;
+      if (kunci.snap !== tgl) {
+        // Isi lama milik tanggal lain: kosongkan, dan catat bahwa belum ada yang termuat --
+        // supaya kalau tanggal diganti balik sebelum selesai, tetap dimuat ulang.
+        this.pjPlanStatus = "memuat"; this.pjPlanSnap = []; this.pjPlanAct = []; this.pjPlanInfo = null;
+        kunci.snap = ""; kunci.act = "";
+      }
+      try {
+        const tugas = [];
+        if (perluSnap || kunci.snap !== tgl) tugas.push(
+          Promise.all([
+            supabaseClient.from("plan_result_snapshot").select("shift,part_number,qty").eq("tanggal", tgl).eq("mesin", machineKey),
+            supabaseClient.from("plan_result_snapshot_info").select("diperbarui").eq("tanggal", tgl).maybeSingle(),
+          ]).then(([plan, info]) => {
+            if (tgl !== this.pjTgl) return;
+            const err = plan.error || info.error;
+            if (err) {
+              this.pjPlanStatus = /plan_result_snapshot|schema cache|does not exist|relation/i.test(err.message || "") ? "belum_siap" : "gagal";
+              return;
+            }
+            this.pjPlanSnap = plan.data || [];
+            this.pjPlanInfo = info.data || null;
+            this.pjPlanStatus = "";
+            kunci.snap = tgl; waktu.snap = Date.now();
+          }));
+        if (perluAct || kunci.act !== tgl) tugas.push(
+          supabaseClient.rpc("plan_produksi_actual", { p_tanggal: tgl }).then((act) => {
+            if (tgl !== this.pjTgl) return;
+            if (act.error) { console.warn("Actual Plan Result gagal dimuat:", act.error.message); return; }
+            this.pjPlanAct = act.data || [];
+            kunci.act = tgl; kunci.sidik = sidik; waktu.act = Date.now();
+          }));
+        await Promise.all(tugas);
+      } catch (e) {
+        console.warn("Plan Result gagal dimuat:", e);
+        if (tgl === this.pjTgl && !this.pjPlanInfo) this.pjPlanStatus = "gagal";
+      } finally {
+        this._pjPlanSibuk = false;
+        if (this._pjPlanUlang) { this._pjPlanUlang = false; this.pjPlanMuat(); }
+      }
+    },
     pjTambahBaris() { this.pjBaris.push(this.pjBarisKosong()); },
     pjUbah(b) { b.ubah = true; b.v = (b.v || 0) + 1; this.pjDirty = true; this.pjGapOk = false; this.pjGap = []; this.pjJadwalSimpan(b); },
     pjAngka(b, k) { b[k] = String(b[k]).replace(/[^0-9]/g, ""); this.pjUbah(b); },
@@ -5207,6 +5337,7 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
       if (!this.pjEdit) { for (const b of rows) await this.pjSimpanBaris(b); }
       if (this.pjDirty && !confirm(this.pjEdit ? "Tutup form? Perubahan yang belum disimpan akan hilang." : "Ada baris yang belum lengkap dan belum tersimpan. Tutup dan buang baris itu?")) return;
       this.pjOpen = false; this.pjDirty = false; this.pjEdit = false; this.pjStatus = "";
+      this._pjDepanKunci = ""; this.pjDepanSegarkan();
     },
     pjBatalEdit() { this.pjEdit = false; this.pjDirty = false; this.pjStatus = ""; this.pjMuat(); },
     pjGanti() { this.pjAuto = false; this.pjMuat(); },
@@ -9842,6 +9973,7 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
     thumb.style.marginLeft = scrollPct * (100 - thumbPct) + "%";
   }
   function scanAll() {
+    if (document.hidden) return;   // tab tidak terlihat -> tidak perlu menghitung ulang tata letak
     document.querySelectorAll(".table-wrap").forEach(updateIndicator);
   }
   if (document.readyState === "loading") {
@@ -9852,6 +9984,9 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
   // Tabel yang sedang tersembunyi (tab lain / data belum dimuat) punya
   // clientWidth 0 saat pertama dicek, jadi kita cek ulang berkala biar
   // begitu kelihatan / datanya berubah, indikatornya otomatis muncul.
-  setInterval(scanAll, 500);
+  // Cukup tiap 2 detik: perubahan ukuran sudah ditangkap 'resize' dan 'scroll'. Dulu tiap 0,5 detik,
+  // yang memaksa tablet menghitung ulang tata letak terus-menerus.
+  setInterval(scanAll, 2000);
+  document.addEventListener("visibilitychange", scanAll);
   window.addEventListener("resize", scanAll);
 })();

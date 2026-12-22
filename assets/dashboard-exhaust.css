@@ -1345,8 +1345,47 @@ table.qc-detail-table tbody tr.dxy-row-clickable:hover { background: rgba(37,99,
 }
 .cd-table .cd-sel  { width: 34px; min-width: 34px; height: 20px; }
 .cd-table .cd-tot  { width: 48px; min-width: 48px; font-weight: 700; }
-.cd-table .cd-pst  { width: 38px; min-width: 38px; }
+.cd-table .cd-pst  { width: 46px; min-width: 46px; font-weight: 700; }
 .cd-table .cd-tgl  { width: 68px; min-width: 68px; }
+
+/* ---- Kolom NO sampai % DIKUNCI: yang bergeser hanya kolom tanggal ----
+   Urutan & lebar (left dijumlah dari lebar kolom di kirinya):
+   NO 34 | LINE 52 | FII ID 56 | PART NO 112 -> 254
+   FORECAST MONTH 52 -> 306 | DAY 48 -> 354 | label Total/Rata 40 -> 394
+   WEEK: tiap kolom 48 (jumlahnya 4-6 mengikuti bulan, lewat --cd-nw)
+   TOTAL 52 | % 46.  Kalau ada lebar yang diubah, ubah juga angka left
+   di sini DAN angka 394 / 48 di dashboard-exhaust.html. */
+.cd-table .cd-l5 { position: sticky; left: 254px; width: 52px; min-width: 52px; z-index: 2; }
+.cd-table .cd-l6 { position: sticky; left: 306px; width: 48px; min-width: 48px; z-index: 2; }
+.cd-table .cd-lapis { position: sticky; left: 354px; z-index: 2; }
+.cd-table .cd-wk  { position: sticky; width: 48px; min-width: 48px; z-index: 2; }
+.cd-table .cd-tot { position: sticky; left: calc(394px + var(--cd-nw, 5) * 48px); width: 52px; min-width: 52px; z-index: 2; }
+.cd-table .cd-pst { position: sticky; left: calc(446px + var(--cd-nw, 5) * 48px); width: 46px; min-width: 46px; z-index: 2;
+  border-right: 1px solid var(--cd-garis-tegas); box-shadow: 3px 0 5px -2px rgba(0,0,0,.18); }
+.cd-table thead .cd-fgrup { position: sticky; left: 254px; }
+.cd-table thead .cd-wgrup { position: sticky; left: 394px; }
+.cd-table thead .cd-l5, .cd-table thead .cd-l6, .cd-table thead .cd-lapis,
+.cd-table thead .cd-wk, .cd-table thead .cd-tot, .cd-table thead .cd-pst,
+.cd-table thead .cd-fgrup, .cd-table thead .cd-wgrup { z-index: 5; }
+.cd-table tbody tr.cd-jumlah > td.cd-l5, .cd-table tbody tr.cd-jumlah > td.cd-l6,
+.cd-table tbody tr.cd-jumlah > td.cd-lapis, .cd-table tbody tr.cd-jumlah > td.cd-wk,
+.cd-table tbody tr.cd-jumlah > td.cd-tot, .cd-table tbody tr.cd-jumlah > td.cd-pst { z-index: 3; }
+/* Sel terkunci HARUS opak. style.css punya zebra global
+   "tbody tr:nth-child(even) td" berlatar 60% transparan; aturan itu
+   lebih spesifik daripada ".cd-table td", jadi tanpa ini sel terkunci di
+   baris genap (baris "Total", karena <template> Alpine ikut dihitung
+   sebagai anak) tembus dan isi kolom tanggal yang tergulir kelihatan
+   di baliknya. Baris TOTAL bawah sudah punya latar sendiri. */
+.cd-table tbody tr:not(.cd-jumlah) > :is(.cd-l1, .cd-l2, .cd-l3, .cd-l4, .cd-l5, .cd-l6, .cd-lapis, .cd-wk, .cd-tot, .cd-pst) {
+  background-color: var(--card, #fff);
+}
+.cd-table tbody tr:not(.cd-jumlah):hover > :is(.cd-l1, .cd-l2, .cd-l3, .cd-l4, .cd-l5, .cd-l6, .cd-lapis, .cd-wk, .cd-tot, .cd-pst) {
+  background-color: var(--panel-2, #F1F5F9);
+}
+/* Sel tanggal & TOTAL ujung digabung 2 baris (Total + Rata) seperti kolom %:
+   isinya di tengah, bukan menempel di baris atas. */
+.cd-table tbody td[rowspan] { vertical-align: middle; }
+
 
 /* Sabtu-Minggu diredupkan. Warnanya BEDA antara badan dan header:
    di badan latarnya putih jadi abu muda terbaca "redup", tapi di header
@@ -1410,3 +1449,19 @@ table.qc-detail-table tbody tr.dxy-row-clickable:hover { background: rgba(37,99,
 [data-theme="dark"] .cd-table tbody td.cd-sel.cd-kurang {
   background: #3b1619; color: #F87171;
 }
+
+/* Lencana MODE SIMULASI di grafik Control Stock (angka IN ( Produksi ) sedang disimulasikan) */
+.csw-sim { display: inline-block; margin-left: 12px; padding: 3px 10px; border-radius: 999px; background: #F59E0B; color: #111; font-size: .72rem; font-weight: 800; letter-spacing: .05em; vertical-align: middle; animation: dxyKoneksiKedip 1.6s ease-in-out infinite; }
+
+/* Ganti tanggal Plan Harian: angka lama diredupkan sebentar, tidak dikosongkan (tanpa kedip) */
+.dash-body.plan-ganti { opacity: .55; pointer-events: none; transition: opacity .15s ease; }
+
+/* ---- Perpindahan halus: isi tidak dibongkar, hanya diredupkan lalu muncul perlahan ---- */
+.dxy.dx-lancar { transition: opacity .3s ease; }
+.dxy.dx-lancar.dx-dim { opacity: .45; pointer-events: none; }
+.csw-grid { transition: opacity .25s ease; }
+.csw-grid.csw-ganti { opacity: .5; pointer-events: none; }
+@keyframes dxMasuk { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.csw-sel.csw-masuk { animation: dxMasuk .35s ease both; }
+.dash-body.plan-masuk { animation: dxMasuk .3s ease both; }
+@media (prefers-reduced-motion: reduce) { .csw-sel.csw-masuk, .dash-body.plan-masuk { animation: none; } .dxy.dx-lancar, .csw-grid { transition: none; } }

@@ -1,0 +1,2215 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Input Overtime</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/pengaturan.js"></script>
+<script defer src="assets/vendor/alpine-3.17.5.min.js"></script>
+<script src="assets/vendor/supabase-2.119.2.js"></script>
+<script src="assets/supabaseClient.js"></script>
+<style>
+/* ===== Gaya kartu: disalin dari input-produksi.html (halaman Pilih Line) ===== */
+  * { box-sizing: border-box; }
+
+  /* ── PAGE FADE IN ── */
+  @keyframes pageFadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+
+  .hub-shell {
+    min-height: 100vh;
+    background: transparent;
+    position: relative;
+    z-index: 1;
+    padding: 36px 32px 48px;
+    font-family: var(--font-body);
+    animation: pageFadeIn 0.4s ease both;
+  }
+
+  .main {
+    background: #f6f7fb;
+    position: relative;
+    min-height: 100vh;
+  }
+
+  /* ── HEADER SLIDE IN ── */
+  @keyframes slideInLeft {
+    from { opacity: 0; transform: translateX(-24px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+
+  @keyframes slideInRight {
+    from { opacity: 0; transform: translateX(24px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+
+  @keyframes slideInUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes tagPop {
+    0%   { opacity: 0; transform: scale(0.8) translateY(6px); }
+    70%  { transform: scale(1.06) translateY(-1px); }
+    100% { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  @keyframes dotPulseIn {
+    0%   { transform: scale(0); opacity: 0; }
+    60%  { transform: scale(1.3); }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  .hub-header { animation: slideInLeft 0.5s cubic-bezier(.2,.8,.4,1) 0.1s both; }
+  .hub-header-right { animation: slideInRight 0.5s cubic-bezier(.2,.8,.4,1) 0.15s both; }
+
+  .hub-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.7188rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: #6366f1;
+    background: rgba(99,102,241,0.09);
+    border: 1px solid rgba(99,102,241,0.18);
+    padding: 4px 12px;
+    border-radius: 20px;
+    margin-bottom: 14px;
+    animation: tagPop 0.5s cubic-bezier(.2,.8,.4,1) 0.25s both;
+  }
+
+  .hub-tag-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #6366f1;
+    box-shadow: 0 0 0 2px rgba(99,102,241,0.25);
+    animation: dotPulseIn 0.5s ease 0.5s both, dotBlink 2.4s ease-in-out 1s infinite;
+  }
+
+  @keyframes dotBlink {
+    0%,100% { opacity: 1; box-shadow: 0 0 0 2px rgba(99,102,241,0.25); }
+    50%      { opacity: 0.5; box-shadow: 0 0 0 4px rgba(99,102,241,0.1); }
+  }
+
+  .hub-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 36px;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+
+  .hub-title {
+    font-size: 2.375rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    margin: 0 0 8px;
+  }
+
+  .hub-title span { color: #6366f1; }
+
+  .hub-sub {
+    font-size: 0.875rem;
+    color: #94a3b8;
+    font-weight: 500;
+  }
+
+  .hub-header-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  /* ── CLOCK ── */
+  .hub-clock-box {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 10px 18px;
+    text-align: right;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+    transition: box-shadow 0.2s ease;
+  }
+
+  .hub-clock-box:hover {
+    box-shadow: 0 4px 16px rgba(99,102,241,0.12);
+    border-color: rgba(99,102,241,0.25);
+  }
+
+  .hub-clock-time {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 1.375rem;
+    font-weight: 600;
+    color: #0f172a;
+    letter-spacing: -0.01em;
+    line-height: 1;
+    transition: color 0.15s ease;
+  }
+
+  .hub-clock-date {
+    font-size: 0.6875rem;
+    color: #94a3b8;
+    font-weight: 500;
+    margin-top: 3px;
+    letter-spacing: 0.03em;
+  }
+
+  /* ── USER PILL ── */
+  .hub-user-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 20px;
+    padding: 5px 12px 5px 6px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+
+  .hub-user-pill:hover {
+    box-shadow: 0 4px 16px rgba(99,102,241,0.1);
+    border-color: rgba(99,102,241,0.2);
+  }
+
+  .hub-avatar {
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #6366f1, #818cf8);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.75rem;
+    color: #fff;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .hub-user-name { font-size: 0.75rem; font-weight: 600; color: #334155; }
+  .hub-user-role { font-size: 0.6562rem; color: #94a3b8; font-weight: 500; }
+
+  /* ── GRID ── */
+  .line-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+
+  /* ── CARD STAGGER ANIMATION ── */
+  .line-card {
+    animation: slideInUp 0.5s cubic-bezier(.2,.8,.4,1) both;
+  }
+  .line-card:nth-child(1) { animation-delay: 0.20s; }
+  .line-card:nth-child(2) { animation-delay: 0.27s; }
+  .line-card:nth-child(3) { animation-delay: 0.34s; }
+  .line-card:nth-child(4) { animation-delay: 0.41s; }
+  .line-card:nth-child(5) { animation-delay: 0.48s; }
+  .line-card:nth-child(6) { animation-delay: 0.55s; }
+
+  /* ── CARD BASE ── */
+  .line-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    background: #fff;
+    border: 1.5px solid #e8eaf0;
+    border-radius: 16px;
+    padding: 20px 22px;
+    text-decoration: none;
+    color: inherit;
+    overflow: hidden;
+    /* 3D tilt via JS, smooth base transition */
+    transition:
+      border-color 0.2s ease,
+      box-shadow 0.2s ease,
+      transform 0.15s ease;
+    cursor: pointer;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+
+  .line-card:hover {
+    border-color: var(--lc);
+    box-shadow:
+      0 12px 40px rgba(0,0,0,0.10),
+      0 0 0 3px color-mix(in srgb, var(--lc) 12%, transparent);
+  }
+
+  .line-card:active { transform: scale(0.97) !important; }
+
+  /* ── RIPPLE ── */
+  .line-card .ripple {
+    position: absolute;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--lc) 25%, transparent);
+    transform: scale(0);
+    animation: rippleAnim 0.55s ease-out forwards;
+    pointer-events: none;
+  }
+
+  @keyframes rippleAnim {
+    to { transform: scale(4); opacity: 0; }
+  }
+
+  /* ── SHINE SWEEP ── */
+  .line-card::after {
+    content: '';
+    position: absolute;
+    top: 0; left: -100%;
+    width: 60%;
+    height: 100%;
+    background: linear-gradient(120deg, transparent, rgba(255,255,255,0.35), transparent);
+    transition: left 0.45s ease;
+    pointer-events: none;
+  }
+
+  .line-card:hover::after { left: 150%; }
+
+  /* ── LEFT BAR ── */
+  .line-card::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 4px;
+    background: var(--lc);
+    border-radius: 16px 0 0 16px;
+    opacity: 0.6;
+    transition: opacity 0.2s ease, width 0.2s ease;
+  }
+
+  .line-card:hover::before { opacity: 1; width: 5px; }
+
+  /* ── ACCENT COLORS ── */
+  .lc-02 { --lc: #6366f1; }
+  .lc-03 { --lc: #f59e0b; }
+  .lc-04 { --lc: #10b981; }
+  .lc-05 { --lc: #ef4444; }
+  .lc-06 { --lc: #8b5cf6; }
+  .lc-07 { --lc: #0ea5e9; }
+
+  /* ── BADGE ── */
+  .lc-badge {
+    flex-shrink: 0;
+    width: 60px; height: 60px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--lc) 10%, #f8f9ff);
+    border: 1.5px solid color-mix(in srgb, var(--lc) 20%, transparent);
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.2s ease, transform 0.2s cubic-bezier(.2,.8,.4,1), box-shadow 0.2s ease;
+  }
+
+  .line-card:hover .lc-badge {
+    background: color-mix(in srgb, var(--lc) 16%, #f8f9ff);
+    transform: scale(1.08) rotate(-2deg);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--lc) 30%, transparent);
+  }
+
+  .lc-num {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--lc);
+    letter-spacing: -0.02em;
+  }
+
+  /* ── BODY ── */
+  .lc-body { flex: 1; min-width: 0; }
+
+  .lc-name {
+    font-size: 1.125rem;
+    font-weight: 800;
+    color: #0f172a;
+    letter-spacing: -0.02em;
+    margin-bottom: 3px;
+    transition: color 0.15s ease;
+  }
+
+  .line-card:hover .lc-name { color: var(--lc); }
+
+  .lc-desc {
+    font-size: 0.7812rem;
+    color: #94a3b8;
+    font-weight: 500;
+  }
+
+  /* ── ARROW ── */
+  .lc-arrow {
+    flex-shrink: 0;
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: #f1f5f9;
+    display: flex; align-items: center; justify-content: center;
+    line-height: 1;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.25s cubic-bezier(.2,.8,.4,1);
+  }
+
+  .lc-arrow svg {
+    width: 16px; height: 16px;
+    display: block;
+    stroke: #cbd5e1;
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: stroke 0.2s ease;
+    flex-shrink: 0;
+  }
+
+  .line-card:hover .lc-arrow {
+    background: var(--lc);
+    transform: translateX(4px) scale(1.1);
+  }
+
+  .line-card:hover .lc-arrow svg { stroke: #fff; }
+
+  /* ── GHOST NUMBER ── */
+  .lc-ghost {
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 4.5rem;
+    font-weight: 600;
+    color: var(--lc);
+    opacity: 0.04;
+    pointer-events: none;
+    user-select: none;
+    letter-spacing: -0.04em;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    line-height: 1;
+  }
+
+  .line-card:hover .lc-ghost {
+    opacity: 0.09;
+    transform: translateY(-50%) scale(1.08);
+  }
+
+  /* ── RESPONSIVE ── */
+  @media (max-width: 900px) {
+    .hub-shell { padding: 20px 16px 32px; }
+    .hub-title { font-size: 1.75rem; }
+    .hub-header { margin-bottom: 24px; }
+    .line-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  }
+
+  /* ── PHONE: kartu dibikin 1 kolom & lebih ringkas biar teks gak numpuk ── */
+  @media (max-width: 560px) {
+    .hub-shell { padding: 16px 14px 28px; }
+    .hub-header { align-items: center; gap: 14px; margin-bottom: 22px; }
+    .hub-header-right { align-items: center; width: 100%; flex-direction: row; justify-content: space-between; gap: 10px; }
+    .hub-clock-box { text-align: left; padding: 8px 14px; }
+    .hub-title { font-size: 1.5rem; }
+    .hub-sub { font-size: 0.7812rem; }
+
+    .line-grid { grid-template-columns: 1fr; gap: 10px; }
+
+    .line-card { padding: 14px 16px; gap: 14px; border-radius: 14px; }
+    .lc-badge { width: 46px; height: 46px; border-radius: 11px; }
+    .lc-num { font-size: 0.875rem; }
+    .lc-body { min-width: 0; }
+    .lc-name { font-size: 1rem; margin-bottom: 1px; }
+    .lc-desc { font-size: 0.7188rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lc-arrow { width: 28px; height: 28px; }
+    .lc-arrow svg { width: 14px; height: 14px; }
+    .lc-ghost { display: none; }
+  }
+
+  @keyframes dotSeq {
+    0%,80%,100% { background: rgba(255,255,255,0.2); transform: scale(1); }
+    40%          { background: #818cf8; transform: scale(1.3); }
+  }
+
+  /* ── BACKGROUND DECORATION ── */
+  /* decor-bg-fix */
+  .app-shell { background: transparent !important; }
+  .main { background: transparent !important; }
+  .hub-decor {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    background: #f6f7fb;
+  }
+
+  .hub-shell {
+    position: relative;
+    z-index: 1;
+  }
+
+  .hub-decor .decor-gear {
+    position: absolute;
+    left: -20px;
+    top: 5%;
+    width: 160px;
+    opacity: 0.18;
+    animation: spinGear 24s linear infinite;
+  }
+
+  .hub-decor .decor-gear-sm {
+    position: absolute;
+    right: -16px;
+    bottom: 15%;
+    width: 100px;
+    opacity: 0.15;
+    animation: spinGear 18s linear infinite reverse;
+  }
+
+  .hub-decor .decor-spark {
+    position: absolute;
+    right: 6%;
+    top: 6%;
+    width: 80px;
+    opacity: 0.18;
+    animation: floatSpark 8s ease-in-out infinite;
+  }
+
+  .hub-decor .decor-gauge {
+    position: absolute;
+    right: 2%;
+    top: 35%;
+    width: 160px;
+    opacity: 0.14;
+    animation: floatSpark 10s ease-in-out 2s infinite;
+  }
+
+  .hub-decor .decor-factory {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    transform: translateX(-50%);
+    width: 480px;
+    opacity: 0.12;
+  }
+
+  .hub-decor .decor-bolt {
+    position: absolute;
+    left: 5%;
+    bottom: 20%;
+    width: 60px;
+    opacity: 0.18;
+    animation: floatSpark 12s ease-in-out 1s infinite;
+  }
+
+  .hub-decor .decor-circuit {
+    position: absolute;
+    left: 30%;
+    top: -20px;
+    width: 200px;
+    opacity: 0.10;
+  }
+
+  @keyframes spinGear {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+  }
+
+  @keyframes floatSpark {
+    0%,100% { transform: translateY(0) rotate(0deg); }
+    50%      { transform: translateY(-10px) rotate(5deg); }
+  }
+
+  /* konten di atas dekorasi */
+  .hub-shell { position: relative; z-index: 1; }
+
+/* ===== Gaya halaman Input Overtime ===== */
+  [x-cloak] { display: none !important; }
+  /* ---- Tab halaman ---- */
+  .ot-isi { padding: 14px 20px 0; position: relative; z-index: 1; }
+  .ot-balik { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; flex-wrap: wrap; }
+  .ot-balik h2 { margin: 0; font-size: 1.375rem; font-weight: 800; color: #0f172a; letter-spacing: -0.02em; }
+  .ot-balik h2 span { color: #6366f1; }
+  @media (max-width: 560px) { .ot-isi { padding: 12px 10px 0; } }
+  /* Tampilan form: satu layar, halaman tidak ikut tergulir */
+  body.ot-satu-layar { overflow: hidden; }
+  body.ot-satu-layar .main { min-height: 0; }
+  body.ot-satu-layar .app-shell { height: 100vh; min-height: 0; overflow: hidden; }
+  .ot-kosong { margin: 40px 0; text-align: center; color: var(--muted); font-weight: 600; }
+
+  /* ---- Bilah alat di atas form ---- */
+  .ot-tgl { display: flex; align-items: center; gap: 8px; font-size: .75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .ot-tgl input { font: inherit; font-size: .8125rem; text-transform: none; letter-spacing: 0; color: var(--text); padding: 6px 8px; border: 1px solid var(--field-border); border-radius: 7px; background: var(--panel); }
+  .ot-hari { min-width: 58px; padding: 5px 10px; border-radius: 7px; background: #eef2ff; color: #3730a3; font-size: .8125rem; font-weight: 800; text-transform: none; letter-spacing: 0; text-align: center; }
+  .ot-hari.minggu { background: #fee2e2; color: #b91c1c; }
+  .ot-libur { font-size: .75rem; font-weight: 700; padding: 4px 10px; border-radius: 6px; background: #e0e7ff; color: #3730a3; }
+  .ot-status { font-size: .75rem; font-weight: 700; padding: 4px 10px; border-radius: 6px; background: #f1f5f9; color: #475569; }
+  .ot-status.belum { color: var(--warn); background: var(--warn-bg); }
+  .ot-status.ok { color: #15803d; background: #dcfce7; }
+  .ot-status.galat { color: #b91c1c; background: #fee2e2; }
+  .ot-simpan { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: #16a34a; color: #fff; font: inherit; font-size: .8125rem; font-weight: 700; cursor: pointer; }
+  .ot-simpan svg { width: 15px !important; height: 15px !important; flex: 0 0 15px; }
+  .ot-simpan:disabled { background: #e2e8f0; color: #64748b; cursor: default; }
+  .ot-simpan:not(:disabled):hover { background: #15803d; }
+  .ot-alat-kanan { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .ot-undo { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--panel); }
+  .ot-ikon { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 30px; border: 0; background: transparent; color: #334155; cursor: pointer; }
+  .ot-ikon svg { width: 16px !important; height: 16px !important; min-width: 16px; flex: 0 0 16px; display: block; }
+  .ot-ikon + .ot-ikon { border-left: 1px solid var(--border); }
+  /* Daftar pilihan kategori */
+  .ot-dd { position: fixed; z-index: 60; max-height: 280px; overflow-y: auto; background: #fff; border: 1px solid #94a3b8; border-radius: 6px; box-shadow: 0 10px 24px rgba(15,23,42,.18); font-size: .78rem; }
+  .ot-dd-item { padding: 5px 10px; cursor: pointer; white-space: nowrap; color: #111; }
+  .ot-dd-item.aktif { background: #4f46e5; color: #fff; }
+  .ot-dd-kosong { padding: 6px 10px; color: #b91c1c; font-weight: 600; }
+  /* ---- Summary ---- */
+  .ot-sum-atas { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .ot-subtab { display: inline-flex; background: #fff; border: 1px solid var(--border); border-radius: 9px; padding: 3px; gap: 2px; }
+  .ot-subtab button { border: 0; background: transparent; padding: 6px 14px; border-radius: 7px; font: inherit; font-size: .8125rem; font-weight: 700; color: #475569; cursor: pointer; }
+  .ot-subtab button.aktif { background: #4f46e5; color: #fff; }
+  .ot-sum-wrap { max-height: calc(100vh - 200px); overflow: auto; border: 2px solid #111; background: #fff; }
+  .ot-sumtab { border-collapse: separate; border-spacing: 0; font-size: .72rem; color: #111; width: max-content; min-width: 100%; }
+  .ot-sumtab th, .ot-sumtab td { border-right: 1px solid #cbd5e1; border-bottom: 1px dashed #cbd5e1; padding: 0 4px; height: 21px; white-space: nowrap; background: #fff; }
+  .ot-sumtab thead th { position: sticky; top: 0; z-index: 3; background: #fff; border-bottom: 2px solid #111; font-weight: 700; text-align: center; font-family: inherit; color: #111; letter-spacing: 0; text-transform: none; height: 24px; }
+  .ot-sumtab tfoot td { position: sticky; bottom: 0; z-index: 3; border-top: 2px solid #111; font-weight: 800; background: #f1f5f9; }
+  .ot-sumtab .k1 { position: sticky; left: 0; z-index: 2; width: 52px; min-width: 52px; text-align: center; }
+  .ot-sumtab .k2 { position: sticky; left: 52px; z-index: 2; width: 190px; min-width: 190px; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+  .ot-sumtab .k2.lebar { width: 250px; min-width: 250px; max-width: 250px; }
+  .ot-sumtab .k3 { position: sticky; left: 242px; z-index: 2; width: 104px; min-width: 104px; border-right: 2px solid #111; }
+  .ot-sumtab .k2.lebar { border-right: 2px solid #111; }
+  .ot-sumtab thead .k1, .ot-sumtab thead .k2, .ot-sumtab thead .k3, .ot-sumtab tfoot .k1, .ot-sumtab tfoot .k2, .ot-sumtab tfoot .k3 { z-index: 5; }
+  .ot-sumtab .hari { width: 30px; min-width: 30px; }
+  .ot-sumtab th.libur-k { background: #fde047; }
+  .ot-sumtab th.libur-h { background: #4ade80; }
+  .ot-sumtab td.libur { background: #fefce8; }
+  .ot-sumtab .angka { text-align: center; font-variant-numeric: tabular-nums; }
+  .ot-sumtab .nol { color: #cbd5e1; }
+  .ot-sumtab .tot { position: sticky; right: 0; z-index: 2; width: 52px; min-width: 52px; background: #dcfce7; font-weight: 800; border-left: 2px solid #111; text-align: center; }
+  .ot-sumtab thead .tot { z-index: 5; background: #bbf7d0; }
+  .ot-sumtab tfoot .tot { z-index: 5; background: #bbf7d0; }
+  .ot-sumtab tr.luar td { color: #b45309; font-style: italic; }
+  .ot-sumtab tbody tr:hover td { background: #eef2ff; }
+  .ot-kpi { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 12px; margin-bottom: 10px; }
+  .ot-kpi div { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .ot-kpi span { display: block; font-size: .72rem; font-weight: 700; color: var(--muted); }
+  .ot-kpi b { font-size: 1.5rem; color: #0f172a; }
+  .ot-ringkas { max-width: 560px; }
+  /* Breakdown Reguler / Irreguler: tinggi baris diatur paskanSummary() supaya muat satu layar */
+  .ot-bd { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 560px; margin-top: 8px; }   /* lebar sama dgn tabel Plan OAP */
+  body.ot-sum-layar { overflow: hidden; }
+  body.ot-sum-layar .main { min-height: 0; }
+  body.ot-sum-layar .app-shell { height: 100vh; min-height: 0; overflow: hidden; }
+  .ot-bd-tabel { width: 100%; border-collapse: collapse; background: #fff; border: 2px solid #111; font-size: .78rem; color: #111; table-layout: fixed; }
+  .ot-bd-tabel th { font-weight: 500; font-size: .9rem; height: calc(var(--bd-baris, 22px) * 1.7); border-bottom: 2px solid #111; text-align: center; font-family: inherit; letter-spacing: 0; text-transform: none; color: #111; }
+  .ot-bd-tabel td { height: var(--bd-baris, 22px); padding: 0 6px; border-bottom: 1px dashed #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ot-bd-tabel td.nl { border-left: 2px solid #111; text-align: right; font-variant-numeric: tabular-nums; }
+  .ot-bd-tabel tfoot td { border-top: 2px solid #111; border-bottom: 0; }
+  .ot-oap { width: 100%; border-collapse: collapse; background: #fff; border: 2px solid #111; font-size: .8125rem; color: #111; }
+  .ot-oap th { font-weight: 500; font-size: .875rem; padding: 6px 8px; border-left: 1px solid #111; border-bottom: 2px solid #111; text-align: center; font-family: inherit; letter-spacing: 0; text-transform: none; color: #111; width: 25%; }
+  .ot-oap th:first-child { border-left: 0; }
+  .ot-oap td { border-left: 1px solid #111; border-bottom: 1px dashed #111; height: 24px; padding: 0 8px; }
+  .ot-oap td.lbl { border-left: 0; white-space: nowrap; }
+  .ot-oap .angka { text-align: center; font-variant-numeric: tabular-nums; }
+  .ot-oap td.actual { font-weight: 700; }
+  .ot-oap tfoot td { border-top: 2px solid #111; border-bottom: 1px solid #111; font-weight: 700; }
+  .ot-oap tfoot tr.per td { border-top: 1px solid #111; }
+  .ot-oap-in { width: 100%; height: 21px; border: 0; background: #f8fafc; text-align: center; font: inherit; color: #111; border-radius: 4px; }
+  .ot-oap-in:focus { outline: 2px solid #4f46e5; background: #fff; }
+  .ot-oap-ket { font-size: .68rem; color: var(--muted); margin: 4px 0 0; line-height: 1.35; }
+  .ot-top { display: grid; grid-template-columns: repeat(3, minmax(220px, 1fr)); gap: 12px; }
+  .ot-top > div { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .ot-top h4 { margin: 0 0 6px; font-size: .8125rem; color: #0f172a; }
+  .ot-mini { width: 100%; border-collapse: collapse; font-size: .75rem; }
+  .ot-mini td { padding: 4px 2px; border-bottom: 1px dashed #e2e8f0; color: #111; }
+  .ot-mini .kanan { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  @media (max-width: 900px) { .ot-kpi, .ot-top { grid-template-columns: 1fr 1fr; } }
+  /* Halaman Kategori Lembur */
+  .ot-kat { max-width: 1100px; }
+  .ot-kat-atas { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .ot-kat-tambah { display: flex; gap: 8px; flex: 1 1 460px; }
+  .ot-kat-tambah input, .ot-kat-cari, .ot-kat-ubah { font: inherit; font-size: .8125rem; padding: 6px 10px; border: 1px solid var(--field-border); border-radius: 7px; background: #fff; color: #111; }
+  .ot-kat-tambah input { flex: 1; text-transform: uppercase; }
+  .ot-kat-ubah { width: 100%; text-transform: uppercase; }
+  .ot-kat-cari { width: 220px; }
+  .ot-kat-info { font-size: .75rem; font-weight: 700; color: var(--muted); }
+  .ot-kat-wrap { max-height: calc(100vh - 230px); overflow: auto; border: 2px solid #111; background: #fff; }
+  .ot-kat-tabel { width: 100%; border-collapse: collapse; font-size: .78rem; color: #111; }
+  .ot-kat-tabel th { position: sticky; top: 0; background: #fff; border-bottom: 2px solid #111; padding: 6px 8px; font-weight: 700; text-align: left; font-family: inherit; color: #111; letter-spacing: 0; text-transform: none; }
+  .ot-kat-tabel td { border-bottom: 1px dashed #94a3b8; padding: 3px 8px; height: 30px; }
+  .ot-kat-tabel .tengah { text-align: center; }
+  .ot-kat-tabel tr.mati td { color: #94a3b8; background: #f8fafc; }
+  .ot-kat-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .6875rem; font-weight: 700; }
+  .ot-kat-badge.on { background: #dcfce7; color: #15803d; }
+  .ot-kat-badge.off { background: #e2e8f0; color: #64748b; }
+  .ot-kat-aksi { display: inline-flex; gap: 6px; }
+  .ot-kat-kosong { color: var(--muted); padding: 18px; }
+  .ot-kat-catatan { font-size: .75rem; color: var(--muted); margin: 8px 0 0; }
+  /* Kotak pemberitahuan */
+  .ot-modal-latar { position: fixed; inset: 0; z-index: 80; background: rgba(15,23,42,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .ot-modal { background: #fff; border-radius: 14px; padding: 22px 24px; width: 100%; max-width: 440px; box-shadow: 0 20px 50px rgba(0,0,0,.25); text-align: center; }
+  .ot-modal-ikon { width: 44px; height: 44px; border-radius: 50%; background: #fef3c7; color: #b45309; font-weight: 800; font-size: 1.4rem; display: flex; align-items: center; justify-content: center; margin: 0 auto 10px; }
+  .ot-modal h3 { margin: 0 0 6px; font-size: 1.05rem; color: #0f172a; }
+  .ot-modal p { margin: 0 0 16px; font-size: .8125rem; color: #475569; line-height: 1.5; }
+  .ot-modal-tombol { display: flex; flex-direction: column; gap: 8px; }
+  .ot-modal-tombol .ot-simpan { justify-content: center; height: 36px; }
+  .ot-modal-tombol .btn-sm { height: 34px; }
+  .ot-merah { color: #b91c1c !important; }
+  .ot-toast.ok { background: #15803d !important; }
+  .ot-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 70; background: #b91c1c; color: #fff; padding: 9px 18px; border-radius: 8px; font-size: .8125rem; font-weight: 700; box-shadow: 0 8px 20px rgba(0,0,0,.2); max-width: 80vw; }
+  .ot-ikon:hover:not(:disabled) { background: #eef2ff; color: #4f46e5; }
+  .ot-ikon:disabled { color: #cbd5e1; cursor: default; }
+
+  /* ---- Tabel: meniru FORM PERINTAH LEMBUR di Excel ---- */
+  .ot-wrap { overflow: hidden; }
+  .ot-wrap.ot-luber { overflow-y: auto; }
+  .ot-form { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: .78rem; color: #111; }
+  .ot-form tbody, .ot-form tfoot, .ot-form thead tr.ot-kolom { background: #fff; }
+  .ot-form th, .ot-form td { border-left: 1.5px solid #111; border-right: 1.5px solid #111; padding: 0; }
+  .ot-form thead th { background: #fff; text-align: center; font-weight: 700; color: #111; font-family: inherit; letter-spacing: 0; text-transform: none; padding: 0 4px; }
+  .ot-form thead tr.ot-kepala th { border-top: 0; border-bottom: 0; }
+  .ot-form thead .ot-kosong-sel { border-left: 0; border-right: 0; }
+  .ot-form thead .ot-tanggal-teks { font-weight: 500; font-size: .875rem; border: 1.5px solid #111; border-top: 0; border-right: 0; }
+  .ot-form thead .ot-judul { font-size: 1rem; font-weight: 800; height: 34px; border-left: 0; border-right: 0; border-bottom: 1.5px solid #111; }
+  .ot-form thead tr.ot-kolom th { font-size: .6875rem; height: 26px; border-top: 2px solid #111; border-bottom: 2px solid #111; position: sticky; top: 0; z-index: 2; }
+  /* Bingkai luar cukup dari .ot-wrap: garis sel paling kiri/kanan dihapus supaya tidak dobel. */
+  /* Bingkai luar: dari baris judul kolom sampai baris Total. Baris
+     "FORM PERINTAH LEMBUR" sengaja tanpa garis sama sekali. */
+  .ot-form tr > :first-child { border-left: 2px solid #111; }
+  .ot-form tr > :last-child { border-right: 2px solid #111; }
+  .ot-form tfoot td { border-bottom: 2px solid #111; }
+  .ot-form thead tr.ot-kepala th { border: 0 !important; background: transparent; }
+  .ot-form tbody td { border-bottom: 1px dashed #111; height: var(--ot-baris, 24px); }
+  .ot-form .ot-no { text-align: center; background: #d9d9d9; font-weight: 600; }
+  .ot-form .ot-abu { background: #d9d9d9; }
+  .ot-form .ot-nama { text-align: center; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+  .ot-form .ot-jam { background: #fdeeee; }
+  .ot-form .ot-total { text-align: center; font-weight: 700; }
+  .ot-form tfoot td { border-top: 2px solid #111; height: 26px; font-weight: 700; background: #f8fafc; }
+  .ot-form tfoot .ot-kiri { padding-left: 8px; }
+  .ot-form tfoot .ot-kanan { text-align: right; padding-right: 8px; }
+  .ot-mono { font-family: var(--font-mono, ui-monospace, monospace); }
+  .ot-in { width: 100%; height: var(--ot-baris, 24px); border: 0; background: transparent; padding: 0 6px; text-align: center; font: inherit; color: inherit; box-sizing: border-box; }
+  .ot-in:focus { outline: 2px solid #4f46e5; outline-offset: -2px; background: #fff; }
+  /* Blok sel seperti Excel */
+  .ot-wrap:focus { outline: none; }
+  .ot-form tbody { user-select: none; }
+  .ot-form tbody td.ot-pilih { box-shadow: inset 0 0 0 999px rgba(79, 70, 229, .16); }
+  .ot-form tbody td.ot-pilih .ot-in { background: transparent; }
+  .ot-form tbody td.ot-aktif { outline: 2px solid #4f46e5; outline-offset: -2px; }
+  /* Mode pilih (klik sekali): kotak isian tidak bisa disentuh, klik jatuh ke sel.
+     Mode ketik (klik dua kali / F2 / langsung mengetik): kotak aktif seperti biasa. */
+  .ot-in[readonly] { pointer-events: none; cursor: default; caret-color: transparent; }
+  .ot-form tbody td { cursor: cell; }
+  .ot-in.ot-waktu { text-align: center; padding: 0 2px; }
+</style>
+</head>
+<body>
+
+<div class="app-shell" x-data="overtimePage()" x-cloak>
+  <div class="mobile-topbar">
+    <button class="hamburger" @click="mobileNavOpen = true"><svg class="sb-svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg></button>
+  </div>
+
+  <div class="sidebar-overlay" x-show="mobileNavOpen" @click="mobileNavOpen = false" x-cloak></div>
+  <aside class="sidebar" :class="[mobileNavOpen ? 'sidebar-open' : '', sidebarCollapsed ? 'sidebar-collapsed' : '']">
+    <button class="sidebar-collapse-btn" @click="sidebarCollapsed = !sidebarCollapsed">
+      <svg class="sb-collapse-ico" :class="sidebarCollapsed ? 'sb-collapse-ico-rotated' : ''" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="10" y1="4" x2="10" y2="20"/><path d="M14.5 9.5L12 12l2.5 2.5" stroke-width="1.6"/></svg>
+    </button>
+    <div class="sidebar-brand" x-show="!sidebarCollapsed"><span class="sb-brand-title">WELDING EXHAUST</span><span class="sb-brand-sub">PT Futaba Industrial Indonesia</span></div>
+    <div class="sidebar-foot" x-show="!sidebarCollapsed">
+      <div class="sb-av" x-text="((profile?.full_name || session?.user?.email || '?').trim().charAt(0) || '?').toUpperCase()"></div>
+      <div class="sb-user"><div class="who" x-text="profile?.full_name || session?.user?.email || '...'"></div>
+      <span class="badge" :class="profile?.role === 'admin' ? 'role-admin' : ''" x-text="profile?.jabatan || profile?.role || '...'"></span></div>
+      <button class="btn-ghost btn-sm" @click="logout()" title="Keluar"><svg class="sb-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button>
+    </div>
+    <nav class="sidebar-nav" @click="mobileNavOpen = false">
+      <a href="dashboard-exhaust.html" class="sidebar-link" title="Dashboard Exhaust"><span class="sb-ico"><svg class="sb-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 20V10"/><path d="M12 20V4"/><path d="M17 20v-7"/></svg></span><span x-show="!sidebarCollapsed">Dashboard Exhaust</span></a>
+      <a href="dashboard-line.html" class="sidebar-link" title="Dashboard Line" x-show="isAdmin()"><span class="sb-ico"><svg class="sb-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg></span><span x-show="!sidebarCollapsed">Dashboard Line</span></a>
+      <a href="input-produksi.html" class="sidebar-link" title="Input Produksi"><span class="sb-ico"><svg class="sb-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6a1 1 0 0 1 1 1v1h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2V4a1 1 0 0 1 1-1z"/><line x1="9" y1="11" x2="15" y2="11"/><line x1="9" y1="15" x2="15" y2="15"/></svg></span><span x-show="!sidebarCollapsed">Input Produksi</span></a>
+      <a href="input-attendance.html" class="sidebar-link" title="Input Attendance" x-show="isLeaderOrAdmin()"><span class="sb-ico"><svg class="sb-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span x-show="!sidebarCollapsed">Input Attendance</span></a>
+      <a href="input-overtime.html" class="sidebar-link active" title="Input Overtime" x-show="isLeaderOrAdmin()"><span class="sb-ico"><svg class="sb-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/><path d="M19 3v4h-4"/></svg></span><span x-show="!sidebarCollapsed">Input Overtime</span></a>
+      <a href="andon.html" class="sidebar-link" title="Andon"><span class="sb-ico"><svg class="sb-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span><span x-show="!sidebarCollapsed">Andon</span></a>
+      <a href="perencanaan-produksi.html" class="sidebar-link" title="Perencanaan Produksi" x-show="isAdmin()"><span class="sb-ico"><svg class="sb-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span><span x-show="!sidebarCollapsed">Perencanaan Produksi</span></a>
+      <a href="data-mentah.html" class="sidebar-link" title="Data Mentah" x-show="isAdmin()"><span class="sb-ico"><svg class="sb-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg></span><span x-show="!sidebarCollapsed">Data Mentah</span></a>
+      <a href="data-karyawan.html" class="sidebar-link" title="Data Karyawan" x-show="isAdmin()"><span class="sb-ico"><svg class="sb-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M6 17c0-1.66 1.34-3 3-3s3 1.34 3 3"/><line x1="14" y1="8" x2="18" y2="8"/><line x1="14" y1="12" x2="18" y2="12"/></svg></span><span x-show="!sidebarCollapsed">Data Karyawan</span></a>
+      <a href="data-dashboard.html" class="sidebar-link" title="Data Dashboard" x-show="isAdmin()"><span class="sb-ico"><svg class="sb-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg></span><span x-show="!sidebarCollapsed">Data Dashboard</span></a>
+    </nav>
+    <div class="sidebar-settings">
+      <a href="pengaturan.html" class="sidebar-link" title="Pengaturan"><span class="sb-ico"><svg class="sb-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span x-show="!sidebarCollapsed">Pengaturan</span></a>
+    </div>
+    <button class="sidebar-logout-collapsed" x-show="sidebarCollapsed" @click="logout()" title="Keluar"><svg class="sb-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button>
+  </aside>
+
+  <main class="main">
+    <!-- ===== HALAMAN DEPAN: kartu seperti halaman Pilih Line ===== -->
+    <div class="hub-shell" x-show="tab === 'hub'">
+      <div class="hub-header">
+        <div>
+          <div class="hub-tag"><span class="hub-tag-dot"></span>Welding Dept</div>
+          <h1 class="hub-title">Input <span>Overtime</span><br>Lembur</h1>
+          <p class="hub-sub">Tap kartu untuk membuka form lembur</p>
+        </div>
+        <div class="hub-header-right">
+          <div class="hub-clock-box">
+            <div class="hub-clock-time" x-text="clockTime"></div>
+            <div class="hub-clock-date" x-text="clockDate"></div>
+          </div>
+          <div class="hub-user-pill">
+            <div class="hub-avatar" x-text="(profile?.full_name || 'U')[0].toUpperCase()"></div>
+            <div>
+              <div class="hub-user-name" x-text="profile?.full_name || '...'"></div>
+              <div class="hub-user-role" x-text="profile?.jabatan || profile?.role || '...'"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <template x-if="profile && !isLeaderOrAdmin()">
+        <p class="hub-sub">Halaman ini khusus Leader dan Admin.</p>
+      </template>
+
+      <div class="line-grid" x-show="!profile || isLeaderOrAdmin()">
+        <a href="#summary" class="line-card lc-02" @click.prevent="buka('summary')">
+          <div class="lc-badge"><span class="lc-num">SUM</span></div>
+          <div class="lc-body">
+            <div class="lc-name">Summary</div>
+            <div class="lc-desc">Rekap lembur bulanan</div>
+          </div>
+          <div class="lc-arrow"><svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></div>
+          <div class="lc-ghost">&Sigma;</div>
+        </a>
+        <a href="#shift1" class="line-card lc-04" @click.prevent="buka('1')">
+          <div class="lc-badge"><span class="lc-num">S-1</span></div>
+          <div class="lc-body">
+            <div class="lc-name">Form OT Shift 1</div>
+            <div class="lc-desc">Form Perintah Lembur &middot; Shift 1</div>
+          </div>
+          <div class="lc-arrow"><svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></div>
+          <div class="lc-ghost">01</div>
+        </a>
+        <a href="#shift2" class="line-card lc-07" @click.prevent="buka('2')">
+          <div class="lc-badge"><span class="lc-num">S-2</span></div>
+          <div class="lc-body">
+            <div class="lc-name">Form OT Shift 2</div>
+            <div class="lc-desc">Form Perintah Lembur &middot; Shift 2</div>
+          </div>
+          <div class="lc-arrow"><svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></div>
+          <div class="lc-ghost">02</div>
+        </a>
+        <a href="#kategori" class="line-card lc-05" x-show="isAdmin()" @click.prevent="buka('kategori')">
+          <div class="lc-badge"><span class="lc-num">KAT</span></div>
+          <div class="lc-body">
+            <div class="lc-name">Kategori Lembur</div>
+            <div class="lc-desc">Tambah &middot; ubah &middot; nonaktifkan KET. KATEGORI &middot; khusus Admin</div>
+          </div>
+          <div class="lc-arrow"><svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></div>
+          <div class="lc-ghost">K</div>
+        </a>
+      </div>
+    </div>
+
+    <!-- ===== ISI: Summary / Form Shift 1 / Form Shift 2 ===== -->
+    <div class="ot-isi" x-show="tab !== 'hub'" x-cloak>
+      <div class="ot-balik">
+        <button type="button" class="btn-secondary btn-sm" @click="kembali()">&larr; Kembali</button>
+        <h2 x-html="tab === 'summary' ? 'Summary <span>Overtime</span>' : tab === 'kategori' ? 'Kategori <span>Lembur</span>' : 'Form OT <span>Shift ' + tab + '</span>'"></h2>
+        <template x-if="tab === '1' || tab === '2'">
+          <label class="ot-tgl">Tanggal <input type="date" :value="tanggal" @change="gantiTanggal($event)"><span class="ot-hari" :class="namaHari() === 'Minggu' ? 'minggu' : ''" x-text="namaHari()"></span></label>
+        </template>
+        <span class="ot-libur" x-show="(tab === '1' || tab === '2') && hariJumat()" x-cloak>Istirahat Jumat: 11.30&ndash;12.40 &amp; 16.30&ndash;16.45</span>
+        <span class="ot-status" x-show="tab === '1' || tab === '2'" :class="statusKelas()" x-text="statusTeks()"></span>
+        <div class="ot-alat-kanan" x-show="tab === '1' || tab === '2'">
+          <div class="ot-undo">
+            <button type="button" class="ot-ikon" title="Undo (Ctrl+Z)" :disabled="!bisaUndo(tab)" @mousedown.prevent @click="undo(tab)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+            <button type="button" class="ot-ikon" title="Redo (Ctrl+Y)" :disabled="!bisaRedo(tab)" @mousedown.prevent @click="redo(tab)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+          </div>
+          <button type="button" class="ot-simpan" :disabled="menyimpan || memuat || !adaPerubahan()" @mousedown.prevent @click="simpan()" title="Simpan (Ctrl+S)">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            <span x-text="menyimpan ? 'Menyimpan…' : 'Simpan'"></span>
+          </button>
+          <button type="button" class="btn-secondary btn-sm" @click="tambahBaris(tab, 10)">+ 10 baris</button>
+          <button type="button" class="btn-secondary btn-sm" @click="kosongkan(tab)">Kosongkan</button>
+        </div>
+      </div>
+
+      <!-- ===== KATEGORI LEMBUR (khusus Admin) ===== -->
+      <div class="ot-kat" x-show="tab === 'kategori'">
+        <div class="ot-kat-atas">
+          <form class="ot-kat-tambah" @submit.prevent="tambahKat()">
+            <input type="text" x-model="katBaru" placeholder="Nama kategori baru, mis. DELIVERY UP E-04 889F" maxlength="120">
+            <button type="submit" class="ot-simpan" :disabled="katSibuk || !katBaru.trim()">+ Tambah</button>
+          </form>
+          <input type="search" class="ot-kat-cari" x-model="katCari" placeholder="Cari kategori…">
+          <span class="ot-kat-info" x-text="katData.filter(k => k.aktif).length + ' aktif · ' + katData.filter(k => !k.aktif).length + ' nonaktif'"></span>
+        </div>
+        <div class="ot-kat-wrap">
+          <table class="ot-kat-tabel">
+            <thead><tr><th style="width:56px">NO</th><th>KATEGORI</th><th style="width:120px">STATUS</th><th style="width:230px">AKSI</th></tr></thead>
+            <tbody>
+              <template x-for="(k, i) in katTampil()" :key="'kat' + k.id">
+                <tr :class="k.aktif ? '' : 'mati'">
+                  <td class="tengah" x-text="i + 1"></td>
+                  <td>
+                    <template x-if="katEditId !== k.id"><span x-text="k.nama"></span></template>
+                    <template x-if="katEditId === k.id">
+                      <input type="text" class="ot-kat-ubah" x-model="katEditNama" maxlength="120"
+                             @keydown.enter.prevent="simpanNamaKat(k)" @keydown.escape.prevent="katEditId = null" x-init="$nextTick(() => $el.focus())">
+                    </template>
+                  </td>
+                  <td class="tengah"><span class="ot-kat-badge" :class="k.aktif ? 'on' : 'off'" x-text="k.aktif ? 'Aktif' : 'Nonaktif'"></span></td>
+                  <td class="tengah">
+                    <template x-if="katEditId !== k.id">
+                      <span class="ot-kat-aksi">
+                        <button type="button" class="btn-secondary btn-sm" :disabled="katSibuk" @click="katEditId = k.id; katEditNama = k.nama">Ubah</button>
+                        <button type="button" class="btn-secondary btn-sm" :disabled="katSibuk" @click="aktifKat(k, !k.aktif)" x-text="k.aktif ? 'Nonaktifkan' : 'Aktifkan'"></button>
+                      </span>
+                    </template>
+                    <template x-if="katEditId === k.id">
+                      <span class="ot-kat-aksi">
+                        <button type="button" class="ot-simpan" :disabled="katSibuk" @click="simpanNamaKat(k)">Simpan</button>
+                        <button type="button" class="btn-secondary btn-sm" @click="katEditId = null">Batal</button>
+                      </span>
+                    </template>
+                  </td>
+                </tr>
+              </template>
+              <tr x-show="!katTampil().length"><td colspan="4" class="tengah ot-kat-kosong" x-text="katMemuat ? 'Memuat…' : 'Tidak ada kategori yang cocok'"></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="ot-kat-catatan">Kategori tidak bisa dihapus supaya data lembur lama tetap terbaca &mdash; yang tidak dipakai lagi cukup <b>dinonaktifkan</b> (hilang dari pilihan form). Mengubah tulisan kategori ikut mengubah data lembur lama yang memakainya.</p>
+      </div>
+
+      <!-- ===== SUMMARY: Summary | OT Man Power | OT Kategori ===== -->
+      <div class="ot-sum" x-show="tab === 'summary'">
+        <div class="ot-sum-atas">
+          <div class="ot-subtab">
+            <button type="button" :class="sumTab === 'ringkas' ? 'aktif' : ''" @click="sumTab = 'ringkas'">Summary</button>
+            <button type="button" :class="sumTab === 'mp' ? 'aktif' : ''" @click="sumTab = 'mp'">OT Man Power</button>
+            <button type="button" :class="sumTab === 'kat' ? 'aktif' : ''" @click="sumTab = 'kat'">OT Kategori</button>
+          </div>
+          <label class="ot-tgl">Bulan <input type="month" :value="sumBulan" @change="sumBulan = $event.target.value; muatSummary()"></label>
+          <span class="ot-status" x-text="(sumMemuat && sumDimuat !== sumBulan) ? 'Memuat…' : (sum.jumlahData + ' data lembur · ' + teksJam(sum.totalSemua) + ' jam' + (sumMemuat ? ' · memperbarui…' : ''))"></span>
+          <div class="ot-alat-kanan">
+            <button type="button" class="btn-secondary btn-sm" x-show="sumTab !== 'ringkas'" @click="salinSummary()">Salin ke Excel</button>
+            <button type="button" class="btn-secondary btn-sm" @click="muatSummary()">Muat ulang</button>
+          </div>
+        </div>
+
+        <!-- 1. Summary ringkas -->
+        <template x-if="sumTab === 'ringkas'">
+          <div>
+            <div class="ot-kpi">
+              <div><span>Total jam lembur</span><b x-text="teksJam(sum.totalSemua)"></b></div>
+              <div><span>Orang yang lembur</span><b x-text="sum.jumlahOrang"></b></div>
+              <div><span>Rata-rata per orang</span><b x-text="sum.jumlahOrang ? teksJam(sum.totalSemua / sum.jumlahOrang) : '0'"></b></div>
+              <div><span>Hari ada lembur</span><b x-text="sum.jumlahHari"></b></div>
+            </div>
+            <div class="ot-ringkas">
+              <table class="ot-oap">
+                <thead><tr><th></th><th>Plan OAP</th><th>Forecast</th><th>Actual</th></tr></thead>
+                <tbody>
+                  <template x-for="r in sum.statusRows" :key="'oap' + r.status">
+                    <tr>
+                      <td class="lbl" x-text="r.status"></td>
+                      <template x-for="kol in ['plan_oap', 'forecast']" :key="'oap' + r.status + kol">
+                        <td class="angka">
+                          <template x-if="isAdmin()">
+                            <input type="text" inputmode="decimal" class="ot-oap-in" :value="r[kol] === null ? '' : teksAngka(r[kol])"
+                                   @focus="$event.target.select()" @keydown.enter.prevent="$event.target.blur()"
+                                   @change="simpanTarget(r.status, kol, $event.target.value)">
+                          </template>
+                          <template x-if="!isAdmin()"><span x-text="r[kol] === null ? '' : teksAngka(r[kol])"></span></template>
+                        </td>
+                      </template>
+                      <td class="angka actual" x-text="teksAngka(r.actual)"></td>
+                    </tr>
+                  </template>
+                </tbody>
+                <tfoot>
+                  <tr class="total"><td class="lbl">Total</td>
+                    <td class="angka" x-text="teksAngka(sum.oapTotal.plan_oap)"></td>
+                    <td class="angka" x-text="teksAngka(sum.oapTotal.forecast)"></td>
+                    <td class="angka actual" x-text="teksAngka(sum.oapTotal.actual)"></td></tr>
+                  <tr class="per"><td class="lbl">OT /DAY/MP</td>
+                    <td class="angka" x-text="teksAngka(sum.oapPer.plan_oap)"></td>
+                    <td class="angka" x-text="teksAngka(sum.oapPer.forecast)"></td>
+                    <td class="angka actual" x-text="teksAngka(sum.oapPer.actual)"></td></tr>
+                </tfoot>
+              </table>
+              <p class="ot-oap-ket">
+                OT/DAY/MP = Total &divide; <b x-text="sum.hariKerja"></b> hari kerja &divide; <b x-text="sum.jumlahMP"></b> man power.
+                <span x-show="sum.jamLuar"> Ada <b x-text="teksAngka(sum.jamLuar)"></b> jam dari NIK di luar daftar man power (tidak masuk tabel ini).</span>
+                <span x-show="isAdmin()"> Plan OAP &amp; Forecast diisi langsung di tabel (tersimpan otomatis).</span>
+              </p>
+            </div>
+            <!-- Breakdown Reguler / Irreguler (format dulu; isi menyusul setelah pembagian kategori ditentukan) -->
+            <div class="ot-bd">
+              <template x-for="bd in [{ judul: 'Breakdown Reguler', isi: sum.bdReguler || [] }, { judul: 'Breakdown Irreguler', isi: sum.bdIrreguler || [] }]" :key="bd.judul">
+                <table class="ot-bd-tabel">
+                  <colgroup><col><col style="width:58px"></colgroup>
+                  <thead><tr><th colspan="2" x-text="bd.judul"></th></tr></thead>
+                  <tbody>
+                    <template x-for="i in BD_BARIS" :key="bd.judul + i">
+                      <tr><td class="nm" x-text="bd.isi[i - 1] ? bd.isi[i - 1].nama : ''"></td><td class="nl" x-text="bd.isi[i - 1] ? teksAngka(bd.isi[i - 1].total) : ''"></td></tr>
+                    </template>
+                  </tbody>
+                  <tfoot><tr><td class="nm">TOTAL</td><td class="nl" x-text="bd.isi.length ? teksAngka(bd.isi.reduce((a, r) => a + (r.total || 0), 0)) : '-'"></td></tr></tfoot>
+                </table>
+              </template>
+            </div>
+          </div>
+        </template>
+
+        <!-- 2. OT Man Power -->
+        <template x-if="sumTab === 'mp'">
+          <div class="ot-sum-wrap">
+            <table class="ot-sumtab">
+              <thead><tr>
+                <th class="k1">NIK</th><th class="k2">NAMA</th><th class="k3">STATUS</th>
+                <template x-for="d in sum.hari" :key="'hm' + d"><th class="hari" :class="sum.libur[d] ? 'libur-k' : ''" x-text="d"></th></template>
+                <th class="tot">TOTAL</th>
+              </tr></thead>
+              <tbody>
+                <template x-for="r in sum.mpRows" :key="'m' + r.nik">
+                  <tr :class="r.luar ? 'luar' : ''">
+                    <td class="k1" x-text="r.nik"></td><td class="k2" x-text="r.nama"></td><td class="k3" x-text="r.status"></td>
+                    <template x-for="(v, j) in r.nilai" :key="'mv' + j"><td class="angka" :class="[v ? '' : 'nol', sum.libur[j + 1] ? 'libur' : '']" x-text="teksAngka(v)"></td></template>
+                    <td class="tot angka" x-text="teksAngka(r.total)"></td>
+                  </tr>
+                </template>
+              </tbody>
+              <tfoot><tr>
+                <td class="k1"></td><td class="k2">TOTAL</td><td class="k3"></td>
+                <template x-for="(v, j) in sum.mpTotHari" :key="'mt' + j"><td class="angka" :class="v ? '' : 'nol'" x-text="teksAngka(v)"></td></template>
+                <td class="tot angka" x-text="teksAngka(sum.totalSemua)"></td>
+              </tr></tfoot>
+            </table>
+          </div>
+        </template>
+
+        <!-- 3. OT Kategori -->
+        <template x-if="sumTab === 'kat'">
+          <div class="ot-sum-wrap">
+            <table class="ot-sumtab">
+              <thead><tr>
+                <th class="k1">NO</th><th class="k2 lebar">CATEGORY OVERTIME</th>
+                <template x-for="d in sum.hari" :key="'hk' + d"><th class="hari" :class="sum.libur[d] ? 'libur-h' : ''" x-text="d"></th></template>
+                <th class="tot">TOTAL</th>
+              </tr></thead>
+              <tbody>
+                <template x-for="(r, i) in sum.katRows" :key="'k' + r.nama">
+                  <tr :class="r.luar ? 'luar' : ''">
+                    <td class="k1" x-text="i + 1"></td><td class="k2 lebar" x-text="r.nama"></td>
+                    <template x-for="(v, j) in r.nilai" :key="'kv' + j"><td class="angka" :class="[v ? '' : 'nol', sum.libur[j + 1] ? 'libur' : '']" x-text="teksAngka(v)"></td></template>
+                    <td class="tot angka" x-text="teksAngka(r.total)"></td>
+                  </tr>
+                </template>
+              </tbody>
+              <tfoot><tr>
+                <td class="k1"></td><td class="k2 lebar">TOTAL</td>
+                <template x-for="(v, j) in sum.katTotHari" :key="'kt' + j"><td class="angka" :class="v ? '' : 'nol'" x-text="teksAngka(v)"></td></template>
+                <td class="tot angka" x-text="teksAngka(sum.totalSemua)"></td>
+              </tr></tfoot>
+            </table>
+          </div>
+        </template>
+      </div>
+
+      <!-- ===== FORM PERINTAH LEMBUR (Shift 1 / Shift 2 memakai format yang sama) ===== -->
+      <template x-for="sf in ['1', '2']" :key="'ot-sf-' + sf">
+        <div class="ot-panel" x-show="tab === sf">
+          <div class="ot-wrap" tabindex="-1" @keydown="gridKey($event, sf)" @copy="gridCopy($event, sf)" @cut="gridCut($event, sf)" @paste="gridPaste($event, sf)">
+            <table class="ot-form">
+              <colgroup>
+                <col style="width:3%"><col style="width:8%"><col style="width:17%">
+                <col style="width:6.5%"><col style="width:6.5%"><col style="width:6.5%">
+                <col style="width:7%"><col style="width:25%"><col style="width:20.5%">
+              </colgroup>
+              <thead>
+                <tr class="ot-kepala">
+                  <th colspan="9" class="ot-judul">FORM PERINTAH LEMBUR</th>
+                </tr>
+                <tr class="ot-kolom">
+                  <th>NO</th><th>NIK</th><th>NAMA</th><th>MULAI</th><th>SELESAI</th>
+                  <th>TOTAL JAM</th><th>LINE</th><th>JOBSDESK</th><th>KET. KATEGORI</th>
+                </tr>
+              </thead>
+              <tbody @mousedown="gridDown($event, sf)" @mouseover="gridOver($event, sf)" @dblclick="gridDbl($event, sf)">
+                <template x-for="(r, i) in baris[sf]" :key="r.id">
+                  <tr>
+                    <td class="ot-no" x-text="i + 1"></td>
+                    <td :data-r="i" data-c="0" :class="kelasSel(sf, i, 0)"><input tabindex="-1" :readonly="!sedangEdit(sf, i, 0)" @blur="selesaiEdit(sf, i, 0)" class="ot-in ot-mono" list="ot-nik" x-model="r.nik" @input="isiDariNik(r)" @change="isiDariNik(r)" inputmode="numeric"></td>
+                    <td :data-r="i" data-c="1" class="ot-abu ot-nama" :class="kelasSel(sf, i, 1)" x-text="r.nama"></td>
+                    <td :data-r="i" data-c="2" class="ot-jam" :class="kelasSel(sf, i, 2)"><input tabindex="-1" :readonly="!sedangEdit(sf, i, 2)" @blur="selesaiEdit(sf, i, 2)" class="ot-in ot-mono ot-waktu" inputmode="numeric" maxlength="5" placeholder="" x-model="r.mulai" @change="r.mulai = rapikanJam(r.mulai)"></td>
+                    <td :data-r="i" data-c="3" class="ot-jam" :class="kelasSel(sf, i, 3)"><input tabindex="-1" :readonly="!sedangEdit(sf, i, 3)" @blur="selesaiEdit(sf, i, 3)" class="ot-in ot-mono ot-waktu" inputmode="numeric" maxlength="5" placeholder="" x-model="r.selesai" @change="r.selesai = rapikanJam(r.selesai)"></td>
+                    <td :data-r="i" data-c="4" class="ot-jam ot-total ot-mono" :class="kelasSel(sf, i, 4)" x-text="teksJam(totalJam(r))"></td>
+                    <td :data-r="i" data-c="5" :class="kelasSel(sf, i, 5)"><input tabindex="-1" :readonly="!sedangEdit(sf, i, 5)" @blur="selesaiEdit(sf, i, 5)" class="ot-in" list="ot-line" x-model="r.line"></td>
+                    <td :data-r="i" data-c="6" :class="kelasSel(sf, i, 6)"><input tabindex="-1" :readonly="!sedangEdit(sf, i, 6)" @blur="selesaiEdit(sf, i, 6)" class="ot-in" x-model="r.jobdesk"></td>
+                    <td :data-r="i" data-c="7" :class="kelasSel(sf, i, 7)"><input tabindex="-1" :readonly="!sedangEdit(sf, i, 7)" @blur="selesaiEdit(sf, i, 7)" class="ot-in" x-model="r.kategori" @input="ddSaring(r.kategori)" autocomplete="off"></td>
+                  </tr>
+                </template>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="3" class="ot-kiri" x-text="jumlahOrang(sf) + ' orang'"></td>
+                  <td colspan="2" class="ot-kanan">Total</td>
+                  <td class="ot-total ot-mono" x-text="teksJam(jumlahJam(sf))"></td>
+                  <td colspan="3"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </template>
+
+      <datalist id="ot-nik"><template x-for="k in karyawan" :key="'n' + k.nik"><option :value="k.nik" x-text="k.nama"></option></template></datalist>
+      <datalist id="ot-line"><template x-for="l in LINES" :key="l"><option :value="l"></option></template></datalist>
+    </div>
+
+    <!-- Daftar pilihan KET. KATEGORI (muncul saat sel kategori sedang diketik) -->
+    <div class="ot-dd" x-show="dd.buka" x-cloak :style="dd.gaya" @mousedown.prevent>
+      <template x-for="(k, j) in dd.isi" :key="'dd' + k">
+        <div class="ot-dd-item" :class="j === dd.idx ? 'aktif' : ''" @mouseenter="dd.idx = j" @click="ddPilih(k)" x-text="k"></div>
+      </template>
+      <div class="ot-dd-kosong" x-show="!dd.isi.length">Tidak ada di daftar kategori</div>
+    </div>
+    <div class="ot-toast" :class="toastOk ? 'ok' : ''" x-show="toast" x-cloak x-transition.opacity x-text="toast"></div>
+
+    <!-- Pemberitahuan: tekan Kembali padahal masih ada isian belum disimpan -->
+    <div class="ot-modal-latar" x-show="tanyaKembali" x-cloak @click.self="tanyaKembali = false" @keydown.escape.window="tanyaKembali = false">
+      <div class="ot-modal" role="dialog" aria-modal="true">
+        <div class="ot-modal-ikon">!</div>
+        <h3>Data belum disimpan</h3>
+        <p>Masih ada isian lembur tanggal <b x-text="tanggalPanjang()"></b> yang <b>belum disimpan</b>. Simpan dulu sebelum kembali?</p>
+        <div class="ot-modal-tombol">
+          <button type="button" class="ot-simpan" :disabled="menyimpan" @click="simpanLaluKembali()" x-text="menyimpan ? 'Menyimpan…' : 'Simpan lalu kembali'"></button>
+          <button type="button" class="btn-secondary btn-sm ot-merah" @click="tanyaKembali = false; buka('hub')">Kembali tanpa menyimpan</button>
+          <button type="button" class="btn-secondary btn-sm" @click="tanyaKembali = false">Batal</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- BACKGROUND DECORATION -->
+    <div class="hub-decor" aria-hidden="true">
+
+      <!-- Gear besar kiri -->
+      <svg class="decor-gear" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="50" cy="50" r="26" stroke="#6366f1" stroke-width="2.5"/>
+        <circle cx="50" cy="50" r="9" stroke="#6366f1" stroke-width="2.5"/>
+        <g stroke="#6366f1" stroke-width="2.5" stroke-linecap="round">
+          <path d="M50 16 L50 4"/><path d="M50 84 L50 96"/>
+          <path d="M16 50 L4 50"/><path d="M84 50 L96 50"/>
+          <path d="M27 27 L19 19"/><path d="M73 73 L81 81"/>
+          <path d="M73 27 L81 19"/><path d="M27 73 L19 81"/>
+        </g>
+      </svg>
+
+      <!-- Gear kecil kanan bawah -->
+      <svg class="decor-gear-sm" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="50" cy="50" r="26" stroke="#6366f1" stroke-width="2.5"/>
+        <circle cx="50" cy="50" r="9" stroke="#6366f1" stroke-width="2.5"/>
+        <g stroke="#6366f1" stroke-width="2.5" stroke-linecap="round">
+          <path d="M50 16 L50 4"/><path d="M50 84 L50 96"/>
+          <path d="M16 50 L4 50"/><path d="M84 50 L96 50"/>
+          <path d="M27 27 L19 19"/><path d="M73 73 L81 81"/>
+          <path d="M73 27 L81 19"/><path d="M27 73 L19 81"/>
+        </g>
+      </svg>
+
+      <!-- Percikan las kanan atas -->
+      <svg class="decor-spark" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <g stroke="#6366f1" stroke-width="2.4" stroke-linecap="round">
+          <path d="M40 40 L40 6"/><path d="M40 40 L64 14"/>
+          <path d="M40 40 L70 40"/><path d="M40 40 L64 66"/>
+          <path d="M40 40 L40 74"/><path d="M40 40 L16 66"/>
+          <path d="M40 40 L10 40"/><path d="M40 40 L16 14"/>
+        </g>
+        <circle cx="40" cy="40" r="7" stroke="#6366f1" stroke-width="2.4"/>
+      </svg>
+
+      <!-- Gauge kanan tengah -->
+      <svg class="decor-gauge" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="60" cy="60" r="46" stroke="#6366f1" stroke-width="2.4"/>
+        <path d="M60 60 L82 38" stroke="#6366f1" stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="60" cy="60" r="5" stroke="#6366f1" stroke-width="2.4"/>
+        <g stroke="#6366f1" stroke-width="2.2" stroke-linecap="round">
+          <path d="M60 18 L60 26"/><path d="M60 94 L60 102"/>
+          <path d="M18 60 L26 60"/><path d="M94 60 L102 60"/>
+          <path d="M30 30 L36 36"/><path d="M90 30 L84 36"/>
+        </g>
+      </svg>
+
+      <!-- Factory silhouette bawah -->
+      <svg class="decor-factory" viewBox="0 0 400 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M20 260 L20 160 L70 190 L70 140 L120 170 L120 120 L170 150 L170 100 L230 100 L230 260 Z" stroke="#6366f1" stroke-width="2" stroke-linejoin="round"/>
+        <rect x="90" y="70" width="16" height="50" stroke="#6366f1" stroke-width="2"/>
+        <rect x="150" y="50" width="16" height="70" stroke="#6366f1" stroke-width="2"/>
+        <path d="M98 70 C 94 55, 104 55, 100 40" stroke="#6366f1" stroke-width="2" stroke-linecap="round"/>
+        <path d="M158 50 C 154 35, 164 35, 160 20" stroke="#6366f1" stroke-width="2" stroke-linecap="round"/>
+        <g stroke="#6366f1" stroke-width="2.2" stroke-linecap="round">
+          <path d="M300 150 L300 110"/><path d="M300 150 L332 130"/>
+          <path d="M300 150 L336 158"/><path d="M300 150 L326 186"/>
+          <path d="M300 150 L268 186"/><path d="M300 150 L264 158"/>
+          <path d="M300 150 L268 130"/>
+        </g>
+        <circle cx="300" cy="150" r="6" stroke="#6366f1" stroke-width="2"/>
+      </svg>
+
+      <!-- Bolt kiri bawah -->
+      <svg class="decor-bolt" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M40 4 L70 22 L70 58 L40 76 L10 58 L10 22 Z" stroke="#6366f1" stroke-width="2.4" stroke-linejoin="round"/>
+        <circle cx="40" cy="40" r="15" stroke="#6366f1" stroke-width="2.4"/>
+      </svg>
+
+    </div>
+
+
+<script>
+function overtimePage() {
+  const LINES = ["E-02", "E-03", "E-04", "E-05", "E-06", "E-07"];
+  const BARIS_AWAL = 30;
+  // Daftar baku KET. KATEGORI. Isian di luar daftar ini DITOLAK (diketik maupun ditempel).
+  // Mencocokkan tanpa peduli huruf besar/kecil & spasi ganda; yang disimpan selalu tulisan di sini.
+  const KATEGORI = [
+    "OVER CAPACITY E-06 D40",
+    "OVER CAPACITY E-07",
+    "OVER CAPACITY 650A",
+    "OVER CAPACITY 230B",
+    "OVER CAPACITY IMX",
+    "OVER CAPACITY D03B",
+    "OVER CAPACITY YHA",
+    "DELIVERY UP C-01",
+    "DELIVERY UP C-03",
+    "DELIVERY UP C-04",
+    "DELIVERY UP E-02",
+    "DELIVERY UP E-03 D73F",
+    "DELIVERY UP E-03 D98E",
+    "DELIVERY UP E-03 889F",
+    "DELIVERY UP E-04 D40",
+    "DELIVERY UP E-05 889F",
+    "DELIVERY UP E-05 D40",
+    "DELIVERY UP E-05 D13",
+    "DELIVERY UP E-06 D98E",
+    "DELIVERY UP E-06 D40",
+    "DELIVERY UP E-07",
+    "DELIVERY UP 650A",
+    "DELIVERY UP 230B",
+    "DELIVERY UP IMX",
+    "DELIVERY UP D03B",
+    "DELIVERY UP YHA",
+    "RECOVERY MESIN PROBLEM C-01",
+    "RECOVERY MESIN PROBLEM C-02",
+    "RECOVERY MESIN PROBLEM C-03",
+    "RECOVERY MESIN PROBLEM C-04",
+    "RECOVERY MESIN PROBLEM E-02",
+    "RECOVERY MESIN PROBLEM E-03",
+    "RECOVERY MESIN PROBLEM E-04",
+    "RECOVERY MESIN PROBLEM E-05",
+    "RECOVERY MESIN PROBLEM E-06",
+    "RECOVERY MESIN PROBLEM E-07",
+    "RECOVERY MESIN PROBLEM 650A",
+    "RECOVERY MESIN PROBLEM 230B",
+    "RECOVERY MESIN PROBLEM IMX",
+    "RECOVERY MESIN PROBLEM D03B",
+    "RECOVERY MESIN PROBLEM YHA",
+    "STOCK CONVERTER D40",
+    "STOCK CONVERTER 889F",
+    "STOCK CONVERTER YR9",
+    "STOCK CONVERTER YHA",
+    "KAIZEN EXHAUST",
+    "KAIZEN BODY",
+    "SPM EXHAUST",
+    "SPM PAINTING",
+    "SPM BODY",
+    "KURAS LEAKTEST DAN WASHING",
+    "CLEANING PAINTING",
+    "HOT DELIVERY SIM",
+    "HOT DELIVERY TMMIN",
+    "HOT DELIVERY ADM",
+    "RECOVERY PROBLEM MP UNCOMPLETED C-01",
+    "RECOVERY PROBLEM MP UNCOMPLETED C-02",
+    "RECOVERY PROBLEM MP UNCOMPLETED C-03",
+    "RECOVERY PROBLEM MP UNCOMPLETED C-04",
+    "RECOVERY PROBLEM MP UNCOMPLETED E-02",
+    "RECOVERY PROBLEM MP UNCOMPLETED E-03",
+    "RECOVERY PROBLEM MP UNCOMPLETED E-04",
+    "RECOVERY PROBLEM MP UNCOMPLETED E-05",
+    "RECOVERY PROBLEM MP UNCOMPLETED E-06",
+    "RECOVERY PROBLEM MP UNCOMPLETED E-07",
+    "RECOVERY PROBLEM MP UNCOMPLETED 650A",
+    "RECOVERY PROBLEM MP UNCOMPLETED 230A",
+    "RECOVERY PROBLEM MP UNCOMPLETED IMX",
+    "RECOVERY PROBLEM MP UNCOMPLETED D03B",
+    "RECOVERY PROBLEM MP UNCOMPLETED YHA",
+    "RECOVERY PROBLEM MP TRAINING WELDING",
+    "RECOVERY PROBLEM MP TRAINING BODY",
+    "TPM EXHAUST",
+    "TPM BODY",
+    "CLEANING LANTAI",
+    "PENAMBAHAN KANBAN",
+    "SUPPORT PE",
+    "SUPPORT MTC",
+    "CHECK MESIN AFTER LEBARAN",
+    "MATERIAL DELAY",
+    "CEK STOCK",
+    "CHECK KARAT",
+    "SERVICE PART",
+    "JISHUKEN",
+    "2S",
+    "KAIZEN TEMUAN UNGGAHAN",
+    "AUDIT IATF",
+    "AUDIT OHSAS",
+    "STO",
+    "PREPARATION PROJECT",
+  ];
+  const normKat = (v) => String(v == null ? "" : v).trim().replace(/\s+/g, " ").toUpperCase();
+  const PETA_KAT = new Map(KATEGORI.map((k) => [normKat(k), k]));
+  let urut = 0;
+  // id baris = id baris di database (uuid). Baris baru langsung diberi uuid, jadi simpan cukup "upsert" per id.
+  const uuidBaru = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+    : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => { const r = Math.random() * 16 | 0; return (c === "x" ? r : (r & 3 | 8)).toString(16); });
+  const barisKosong = () => ({ id: uuidBaru(), nik: "", nama: "", mulai: "", selesai: "", line: "", jobdesk: "", kategori: "" });
+  // Tanda isi satu baris (untuk tahu baris mana yang berubah sejak terakhir dimuat/disimpan).
+  const tanda = (r, i) => JSON.stringify([i, r.nik || "", r.nama || "", r.mulai || "", r.selesai || "", r.line || "", r.jobdesk || "", r.kategori || ""]);
+  const hariIni = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  return {
+    session: null, profile: null, mobileNavOpen: false, sidebarCollapsed: AppPref.sidebarAwal(false),
+    isAdmin() { return this.profile?.role === "admin"; },
+    isLeaderOrAdmin() { if (!this.profile) return false; const r = (this.profile.role || "").toLowerCase(); const j = (this.profile.jabatan || "").toLowerCase(); return ["admin", "leader"].includes(r) || ["admin", "leader"].includes(j); },
+    logout,
+
+    LINES,
+    tab: "hub",               // hub = halaman kartu; "summary" | "1" | "2" = isi
+    clockTime: "", clockDate: "",
+    tanggal: hariIni(),
+    karyawan: [],              // [{ nik, nama }] dari karyawan_master, untuk isi otomatis NIK <-> Nama
+    baris: { "1": [], "2": [] },
+
+    // Pindah tampilan lewat #alamat, jadi tombol Back browser/HP kembali ke kartu.
+    buka(t) {
+      const h = { summary: "#summary", "1": "#shift1", "2": "#shift2", kategori: "#kategori" }[t] || "";
+      if (location.hash !== h) { if (h) location.hash = h; else history.pushState(null, "", location.pathname + location.search); }
+      this.bacaHash();
+    },
+    bacaHash() {
+      const h = location.hash;
+      this.tab = h === "#summary" ? "summary" : h === "#shift1" ? "1" : h === "#shift2" ? "2" : h === "#kategori" ? "kategori" : "hub";
+      if (this.tab === "kategori") { if (this.profile && !this.isAdmin()) { this.tab = "hub"; } else this.muatKatAdmin(); }
+      if (this.tab === "summary") { this.sumDariCache(); if (this.session) this.muatSummary(); this.paskanSummary(); }
+      window.scrollTo(0, 0);
+      document.body.classList.toggle("ot-satu-layar", this.tab === "1" || this.tab === "2");
+      if (this.tab !== "summary") document.body.classList.remove("ot-sum-layar");
+      this.$nextTick(() => this.paskanLayar());
+    },
+    // Form muat SATU layar: tinggi baris dihitung dari sisa tinggi jendela dibagi
+    // jumlah baris. Kalau baris terlalu banyak (lebih pendek dari 16px), baru
+    // tabelnya sendiri boleh digulir -- halamannya tetap diam.
+    paskanLayar() {
+      if (this.tab !== "1" && this.tab !== "2") return;
+      const wrap = [...document.querySelectorAll(".ot-wrap")].find((w) => w.offsetParent !== null);
+      if (!wrap) return;
+      const tbl = wrap.querySelector("table");
+      const atas = wrap.getBoundingClientRect().top;
+      const sisa = window.innerHeight - atas - 12;
+      const kepala = tbl.tHead ? tbl.tHead.offsetHeight : 0, kaki = tbl.tFoot ? tbl.tFoot.offsetHeight : 0;
+      const n = this.baris[this.tab].length || 1;
+      let t = Math.floor((sisa - kepala - kaki - 4) / n);
+      wrap.classList.remove("ot-luber"); wrap.style.maxHeight = "";
+      // Garis antar baris ikut menambah tinggi: setelah dipasang, ukur hasil
+      // sebenarnya lalu kecilkan lagi sampai bawah tabel tidak melewati layar.
+      for (let k = 0; k < 4; k++) {
+        wrap.style.setProperty("--ot-baris", Math.max(16, Math.min(30, t)) + "px");
+        const lebih = wrap.getBoundingClientRect().bottom - (window.innerHeight - 8);
+        if (lebih <= 0 || t <= 16) break;
+        t -= Math.max(1, Math.ceil(lebih / n));
+      }
+      if (wrap.getBoundingClientRect().bottom > window.innerHeight - 8) {
+        // Baris terlalu banyak untuk layar ini: tabelnya saja yang digulir, halaman tetap diam.
+        wrap.classList.add("ot-luber");
+        wrap.style.maxHeight = Math.max(120, window.innerHeight - atas - 8) + "px";
+      }
+    },
+    tick() {
+      const now = new Date();
+      this.clockTime = now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+      const days = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+      const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+      this.clockDate = `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
+    },
+    async init() {
+      this.bacaHash();
+      window.addEventListener("popstate", () => this.bacaHash());
+      window.addEventListener("hashchange", () => this.bacaHash());
+      window.addEventListener("resize", () => { this.paskanLayar(); this.paskanSummary(); });
+      this.$watch("sumTab", () => this.paskanSummary());
+      document.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
+          if (this.tab !== "1" && this.tab !== "2") return;
+          e.preventDefault(); this.simpan();
+        }
+      }, true);
+      window.addEventListener("beforeunload", (e) => {
+        if (this.adaPerubahan()) { e.preventDefault(); e.returnValue = ""; }
+      });
+      document.addEventListener("keydown", (e) => {
+        if (this.tab !== "1" && this.tab !== "2") return;
+        if (!(e.ctrlKey || e.metaKey) || e.altKey || this.edit) return;
+        const w = this._wrap(); if (w && w.contains(e.target)) return;      // di dalam tabel: sudah ditangani gridKey
+        const t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;  // mis. kotak Tanggal
+        const kk = e.key.toLowerCase();
+        if (kk === "z" && !e.shiftKey) { e.preventDefault(); this.undo(this.tab); }
+        else if (kk === "y" || (kk === "z" && e.shiftKey)) { e.preventDefault(); this.redo(this.tab); }
+      });
+      this.tick();
+      setInterval(() => this.tick(), 1000);
+      this.$nextTick(() => initCardEffects());
+      this.baris["1"] = Array.from({ length: BARIS_AWAL }, barisKosong);
+      this.baris["2"] = Array.from({ length: BARIS_AWAL }, barisKosong);
+      this.profile = profilCacheAmbil();
+      this.session = await requireAuth();
+      if (!this.session) return;
+      if (this.tab === "summary") this.muatSummary();          // mulai ambil data Summary sekarang, bersamaan dengan cek profil
+      if (!await requireStaff(this.session)) return;
+      const { data } = await supabaseClient.from("profiles").select("*").eq("id", this.session.user.id).maybeSingle();
+      this.profile = data;
+      profilCacheSimpan(data);
+      if (this.tab === "kategori" && !this.isAdmin()) this.buka("hub");   // halaman kategori khusus Admin
+      this.muatKaryawan();
+      this.muatKategori();
+      await this.muatData();
+    },
+    // =========================================================
+    // SIMPAN & MUAT (tabel overtime_log)
+    // =========================================================
+    memuat: false, menyimpan: false, terakhirSimpan: "", galatSimpan: "",
+    tersimpan: { "1": new Map(), "2": new Map() },   // id -> tanda isi saat terakhir dimuat/disimpan
+    _tandai(sf) {
+      const m = new Map();
+      this.baris[sf].forEach((r, i) => { if (String(r.nik || "").trim()) m.set(r.id, tanda(r, i)); });
+      this.tersimpan[sf] = m;
+    },
+    _rencana(sf) {
+      const ubah = [], ada = new Set();
+      this.baris[sf].forEach((r, i) => {
+        if (!String(r.nik || "").trim()) return;
+        ada.add(r.id);
+        if (this.tersimpan[sf].get(r.id) !== tanda(r, i)) ubah.push({ r, i });
+      });
+      const hapus = [...this.tersimpan[sf].keys()].filter((id) => !ada.has(id));
+      return { ubah, hapus };
+    },
+    adaPerubahan() {
+      for (const sf of ["1", "2"]) {
+        const p = this._rencana(sf); if (p.ubah.length || p.hapus.length) return true;
+        // Ada isian (jam, line, dll.) tapi NIK masih kosong: belum bisa tersimpan.
+        if (this.baris[sf].some((r) => !String(r.nik || "").trim() && [r.mulai, r.selesai, r.line, r.jobdesk, r.kategori].some((v) => String(v || "").trim()))) return true;
+      }
+      return false;
+    },
+    statusTeks() {
+      if (this.memuat) return "Memuat data…";
+      if (this.menyimpan) return "Menyimpan…";
+      if (this.galatSimpan) return this.galatSimpan;
+      if (this.adaPerubahan()) return "Ada perubahan belum disimpan";
+      return this.terakhirSimpan ? "Tersimpan ✓ " + this.terakhirSimpan : "Tersimpan ✓";
+    },
+    statusKelas() {
+      if (this.memuat || this.menyimpan) return "";
+      if (this.galatSimpan) return "galat";
+      return this.adaPerubahan() ? "belum" : "ok";
+    },
+    async muatData() {
+      this.memuat = true; this.galatSimpan = "";
+      try {
+        const { data, error } = await supabaseClient.from("overtime_log")
+          .select("id,shift,urutan,nik,nama,mulai,selesai,line,jobdesk,kategori")
+          .eq("tanggal", this.tanggal).order("shift").order("urutan").order("created_at").limit(2000);
+        if (error) throw error;
+        for (const sf of ["1", "2"]) {
+          const rows = (data || []).filter((d) => String(d.shift) === sf).map((d) => ({
+            id: d.id, nik: d.nik || "", nama: d.nama || "",
+            mulai: d.mulai ? String(d.mulai).slice(0, 5) : "", selesai: d.selesai ? String(d.selesai).slice(0, 5) : "",
+            line: d.line || "", jobdesk: d.jobdesk || "", kategori: d.kategori || "",
+          }));
+          while (rows.length < BARIS_AWAL) rows.push(barisKosong());
+          this.baris[sf] = rows;
+          this._tandai(sf);
+          this.riwayat[sf] = { u: [], r: [] };
+        }
+        this.terakhirSimpan = "";
+        this.sel = null;
+      } catch (e) {
+        console.error("Gagal memuat overtime_log:", e);
+        this.galatSimpan = "Gagal memuat data";
+        this.tampilPesan("Gagal memuat data lembur: " + (e.message || e));
+      } finally {
+        this.memuat = false;
+        this.$nextTick(() => this.paskanLayar());
+      }
+    },
+    // =========================================================
+    // SUMMARY bulanan (dari overtime_log; jam = total_jam yang dihitung database)
+    // =========================================================
+    sumTab: "ringkas",
+    sumBulan: (() => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); })(),
+    sumMemuat: false,
+    sumAwal: "",
+    // Baris tabel Plan OAP / Forecast / Actual (status harus sama dengan kolom status di daftar man power).
+    BD_BARIS: 18,
+    // Tinggi baris Breakdown dihitung dari sisa tinggi layar -> Summary muat satu layar.
+    paskanSummary() {
+      if (this.tab !== "summary" || this.sumTab !== "ringkas") { document.body.classList.remove("ot-sum-layar"); return; }
+      this.$nextTick(() => {
+        const bd = document.querySelector(".ot-bd"); if (!bd || !bd.offsetParent) return;
+        const sisa = window.innerHeight - bd.getBoundingClientRect().top - 10;
+        let t = Math.max(14, Math.min(28, Math.floor(sisa / (this.BD_BARIS + 1 + 1.7)) - 1));
+        bd.style.setProperty("--bd-baris", t + "px");
+        // Koreksi: ukur hasil sebenarnya (garis ikut menambah tinggi), kecilkan sampai pas.
+        for (let k = 0; k < 6 && t > 14 && bd.getBoundingClientRect().bottom > window.innerHeight - 6; k++) bd.style.setProperty("--bd-baris", (--t) + "px");
+        // Muat satu layar -> halaman dikunci (tanpa scroll); layar terlalu pendek -> boleh digulir.
+        document.body.classList.toggle("ot-sum-layar", bd.getBoundingClientRect().bottom <= window.innerHeight - 2);
+      });
+    },
+    STATUS_OAP: ["SVP", "Staff", "FM", "LD", "Opr. Permanent", "Opr. Contract", "Opr. Magang"],
+    hitungOap() {
+      const S = this.sum, tot = { plan_oap: 0, forecast: 0, actual: 0 }, per = {};
+      (S.statusRows || []).forEach((r) => { tot.plan_oap += r.plan_oap || 0; tot.forecast += r.forecast || 0; tot.actual += r.actual || 0; });
+      const bagi = (S.hariKerja || 0) * (S.jumlahMP || 0);
+      for (const k of ["plan_oap", "forecast", "actual"]) per[k] = bagi ? tot[k] / bagi : 0;
+      S.oapTotal = tot; S.oapPer = per;
+    },
+    async simpanTarget(status, kol, teks) {
+      // Format Indonesia: "1.200,5" -> 1200.5 ; "1.200" -> 1200 ; "1,5" atau "1.5" -> 1.5
+      let t = String(teks || "").trim().replace(/\s/g, "");
+      if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+      else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+      const nilai = t === "" ? null : Number(t);
+      if (t !== "" && !Number.isFinite(nilai)) { this.tampilPesan("Isi dengan angka, mis. 1200 atau 1200,5"); return; }
+      const r = this.sum.statusRows.find((x) => x.status === status); if (!r) return;
+      const lama = r[kol];
+      r[kol] = nilai; this.hitungOap();
+      try {
+        const isi = { bulan: this.sumAwal, status, plan_oap: r.plan_oap, forecast: r.forecast };
+        const { error } = await supabaseClient.from("overtime_target").upsert(isi, { onConflict: "bulan,status" });
+        if (error) throw error;
+        this.tampilPesanOk(status + " · " + (kol === "plan_oap" ? "Plan OAP" : "Forecast") + " tersimpan");
+      } catch (e) {
+        r[kol] = lama; this.hitungOap();
+        const m = String((e && e.message) || e);
+        this.tampilPesan("Gagal menyimpan: " + (/row-level security|permission/i.test(m) ? "hanya Admin yang boleh mengisi Plan OAP / Forecast" : m));
+      }
+    },
+    sumDimuat: "",
+    sum: { hari: [], libur: {}, mpRows: [], katRows: [], mpTotHari: [], katTotHari: [], totalSemua: 0, jumlahData: 0, jumlahOrang: 0, jumlahHari: 0, perStatus: [], topKat: [], topMP: [],
+           statusRows: ["SVP", "Staff", "FM", "LD", "Opr. Permanent", "Opr. Contract", "Opr. Magang"].map((st) => ({ status: st, plan_oap: null, forecast: null, actual: 0 })),
+           oapTotal: {}, oapPer: {}, hariKerja: 0, jumlahMP: 0, jamLuar: 0 },
+    teksAngka(v) { return v ? (Math.round(v * 100) / 100).toLocaleString("id-ID", { maximumFractionDigits: 2 }) : "0"; },
+    // Tampilkan hasil Summary terakhir bulan itu dari simpanan browser (seketika),
+    // sementara data terbaru diambil di belakang. Simpanan > 7 hari diabaikan.
+    sumDariCache() {
+      try {
+        const c = JSON.parse(localStorage.getItem("ot_sum_v1|" + this.sumBulan) || "null");
+        if (!c || !c.sum || Date.now() - (c.t || 0) > 7 * 24 * 3600 * 1000) return false;
+        this.sum = c.sum; this.sumAwal = c.awal; this.sumDimuat = this.sumBulan;
+        return true;
+      } catch (e) { return false; }
+    },
+    async muatSummary() {
+      if (!this.sumBulan) return;
+      if (this.sumDimuat !== this.sumBulan && !this.sumDariCache()) {
+        // Bulan ini belum pernah dibuka: kosongkan angka (kerangka tabel tetap), jangan tampilkan angka bulan lain.
+        const S = this.sum;
+        this.sum = { ...S, mpRows: [], katRows: [], mpTotHari: [], katTotHari: [], totalSemua: 0, jumlahData: 0, jumlahOrang: 0, jumlahHari: 0, jamLuar: 0,
+          statusRows: this.STATUS_OAP.map((st) => ({ status: st, plan_oap: null, forecast: null, actual: 0 })), oapTotal: {}, oapPer: {} };
+        this.hitungOap();
+      }
+      if (this._sumJalan === this.sumBulan) return;          // pengambilan bulan ini sedang berjalan
+      this._sumJalan = this.sumBulan;
+      this.sumMemuat = true;
+      const bulanIni = this.sumBulan;
+      const [y, m] = this.sumBulan.split("-").map(Number);
+      const n = new Date(y, m, 0).getDate();
+      const awal = this.sumBulan + "-01", akhir = this.sumBulan + "-" + String(n).padStart(2, "0");
+      try {
+        const tgtP = supabaseClient.from("overtime_target").select("status,plan_oap,forecast").eq("bulan", awal).then((r) => r, (e) => ({ error: e }));
+        const [logR, mpR, katR, libR] = await Promise.all([
+          supabaseClient.from("overtime_log").select("nik,nama,tanggal,total_jam,kategori").gte("tanggal", awal).lte("tanggal", akhir).limit(20000),
+          supabaseClient.from("overtime_mp").select("nik,nama,status,urutan,aktif").order("urutan").order("nama"),
+          supabaseClient.from("overtime_kategori").select("nama,aktif,urutan").order("urutan").order("nama"),
+          supabaseClient.from("hari_libur").select("tanggal,jenis").gte("tanggal", awal).lte("tanggal", akhir),
+        ]);
+        if (logR.error) throw logR.error;
+        if (this.sumBulan !== bulanIni) return;                // bulan sudah diganti -> hasil ini dibuang
+        const log = logR.data || [];
+        // Hari libur (kolom tanggal diwarnai): Sabtu/Minggu kecuali Ganti Hari + daftar Hari Libur.
+        const libur = {};
+        for (let d = 1; d <= n; d++) { const w = new Date(y, m - 1, d).getDay(); libur[d] = w === 0 || w === 6; }
+        (libR.data || []).forEach((h) => { const d = Number(String(h.tanggal).slice(8, 10)); if (d) libur[d] = h.jenis !== "ganti_hari"; });
+        const kosong = () => new Array(n).fill(0);
+        const hariDari = (t) => Number(String(t).slice(8, 10));
+        // ---- OT Man Power ----
+        const mpList = (mpR.data || []).filter((p) => p.aktif !== false);
+        const peta = new Map();
+        const mpRows = mpList.map((p) => { const r = { nik: p.nik, nama: p.nama, status: p.status || "", nilai: kosong(), total: 0 }; peta.set(String(p.nik).trim(), r); return r; });
+        const luar = [];
+        log.forEach((x) => {
+          const nik = String(x.nik || "").trim(); const j = Number(x.total_jam) || 0; const d = hariDari(x.tanggal);
+          let r = peta.get(nik);
+          if (!r) { r = { nik, nama: x.nama || "", status: "Tidak di daftar", nilai: kosong(), total: 0, luar: true }; peta.set(nik, r); luar.push(r); }
+          if (d >= 1 && d <= n) r.nilai[d - 1] += j;
+          r.total += j;
+        });
+        const semuaMP = mpRows.concat(luar.sort((a, b) => a.nama.localeCompare(b.nama)));
+        // ---- OT Kategori ----
+        const katAll = katR.data || [];
+        const petaK = new Map();
+        const katRows = [];
+        katAll.forEach((k) => { const r = { nama: k.nama, nilai: kosong(), total: 0, aktif: k.aktif }; petaK.set(k.nama, r); katRows.push(r); });
+        log.forEach((x) => {
+          const nm = x.kategori || "(TANPA KATEGORI)"; const j = Number(x.total_jam) || 0; const d = hariDari(x.tanggal);
+          let r = petaK.get(nm);
+          if (!r) { r = { nama: nm, nilai: kosong(), total: 0, luar: true }; petaK.set(nm, r); katRows.push(r); }
+          if (d >= 1 && d <= n) r.nilai[d - 1] += j;
+          r.total += j;
+        });
+        const katTampil = katRows.filter((r) => r.aktif !== false || r.total);   // nonaktif hanya muncul kalau ada datanya
+        const totHari = kosong(); log.forEach((x) => { const d = hariDari(x.tanggal); if (d >= 1 && d <= n) totHari[d - 1] += Number(x.total_jam) || 0; });
+        const totalSemua = totHari.reduce((a, b) => a + b, 0);
+        const perStatus = new Map(); semuaMP.forEach((r) => { if (r.total) perStatus.set(r.status || "-", (perStatus.get(r.status || "-") || 0) + r.total); });
+        // ---- Tabel Plan OAP / Forecast / Actual per status ----
+        let target = [];
+        { const t = await tgtP; if (this.sumBulan !== bulanIni) return; if (t && !t.error) target = t.data || []; else console.error("Gagal memuat overtime_target:", t && t.error); }
+        const normS = (x) => String(x || "").trim().toUpperCase();
+        const statusRows = this.STATUS_OAP.map((st) => {
+          const tg = target.find((x) => normS(x.status) === normS(st)) || {};
+          const actual = mpRows.filter((r) => normS(r.status) === normS(st)).reduce((a, r) => a + r.total, 0);
+          const num = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
+          return { status: st, plan_oap: num(tg.plan_oap), forecast: num(tg.forecast), actual };
+        });
+        let hariKerja = 0; for (let d = 1; d <= n; d++) if (!libur[d]) hariKerja++;
+        const jumlahMP = mpList.length;
+        this.sum = {
+          hari: Array.from({ length: n }, (_, i) => i + 1), libur,
+          mpRows: semuaMP, katRows: katTampil, mpTotHari: totHari, katTotHari: totHari.slice(),
+          totalSemua, jumlahData: log.length,
+          jumlahOrang: semuaMP.filter((r) => r.total).length,
+          jumlahHari: totHari.filter((v) => v).length,
+          perStatus: [...perStatus].map(([nama, total]) => ({ nama, total })).sort((a, b) => b.total - a.total),
+          topKat: katTampil.filter((r) => r.total).sort((a, b) => b.total - a.total).slice(0, 10),
+          topMP: semuaMP.filter((r) => r.total).sort((a, b) => b.total - a.total).slice(0, 10),
+          statusRows, hariKerja, jumlahMP,
+          jamLuar: luar.reduce((a, r) => a + r.total, 0),
+          oapTotal: {}, oapPer: {},
+        };
+        this.hitungOap();
+        this.sumAwal = awal;
+        try { localStorage.setItem("ot_sum_v1|" + bulanIni, JSON.stringify({ t: Date.now(), awal, sum: this.sum })); } catch (e) {}
+        this.sumDimuat = this.sumBulan;
+      } catch (e) {
+        console.error("Gagal memuat summary:", e);
+        this.tampilPesan("Gagal memuat summary: " + (e.message || e));
+      } finally { if (this._sumJalan === bulanIni) { this.sumMemuat = false; this._sumJalan = null; } }
+    },
+    // Tabel aktif disalin sebagai teks bertab -> tinggal tempel di Excel.
+    async salinSummary() {
+      const S = this.sum, baris = [];
+      if (this.sumTab === "mp") {
+        baris.push(["NIK", "NAMA", "STATUS", ...S.hari, "TOTAL"]);
+        S.mpRows.forEach((r) => baris.push([r.nik, r.nama, r.status, ...r.nilai.map((v) => this.teksAngka(v)), this.teksAngka(r.total)]));
+        baris.push(["", "TOTAL", "", ...S.mpTotHari.map((v) => this.teksAngka(v)), this.teksAngka(S.totalSemua)]);
+      } else {
+        baris.push(["NO", "CATEGORY OVERTIME", ...S.hari, "TOTAL"]);
+        S.katRows.forEach((r, i) => baris.push([i + 1, r.nama, ...r.nilai.map((v) => this.teksAngka(v)), this.teksAngka(r.total)]));
+        baris.push(["", "TOTAL", ...S.katTotHari.map((v) => this.teksAngka(v)), this.teksAngka(S.totalSemua)]);
+      }
+      const teks = baris.map((b) => b.join("\t")).join("\r\n");
+      try { await navigator.clipboard.writeText(teks); this.tampilPesanOk("Tabel disalin — tempel (Ctrl+V) di Excel"); }
+      catch (e) {
+        const ta = document.createElement("textarea"); ta.value = teks; document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); this.tampilPesanOk("Tabel disalin — tempel (Ctrl+V) di Excel"); } catch (e2) { this.tampilPesan("Gagal menyalin"); }
+        ta.remove();
+      }
+    },
+    // ---- Tombol Kembali: dikunci kalau masih ada isian belum disimpan ----
+    tanyaKembali: false,
+    kembali() {
+      if (this.edit) { const x = this.edit; this.selesaiEdit(x.sf, x.r, x.c); }
+      if ((this.tab === "1" || this.tab === "2") && this.adaPerubahan()) { this.tanyaKembali = true; return; }
+      this.buka("hub");
+    },
+    async simpanLaluKembali() {
+      await this.simpan();
+      if (!this.adaPerubahan() && !this.galatSimpan) { this.tanyaKembali = false; this.buka("hub"); }
+      else this.tanyaKembali = false;   // gagal / ditolak: tetap di form, pesan sudah tampil
+    },
+    // ---- Kategori Lembur (Admin) ----
+    katData: [], katBaru: "", katCari: "", katEditId: null, katEditNama: "", katSibuk: false, katMemuat: false,
+    katTampil() {
+      const q = normKat(this.katCari);
+      return q ? this.katData.filter((k) => normKat(k.nama).includes(q)) : this.katData;
+    },
+    async muatKatAdmin() {
+      this.katMemuat = true;
+      try {
+        const { data, error } = await supabaseClient.from("overtime_kategori").select("id,nama,aktif,urutan").order("urutan").order("nama");
+        if (error) throw error;
+        this.katData = data || [];
+      } catch (e) { this.tampilPesan("Gagal memuat kategori: " + (e.message || e)); }
+      finally { this.katMemuat = false; }
+    },
+    _pesanKat(e) {
+      const m = String((e && e.message) || e);
+      if (/duplicate|unique/i.test(m)) return "Kategori itu sudah ada di daftar";
+      if (/row-level security|permission/i.test(m)) return "Hanya Admin yang boleh mengubah kategori";
+      return m;
+    },
+    async tambahKat() {
+      const nama = normKat(this.katBaru);
+      if (!nama || this.katSibuk) return;
+      const ada = this.katData.find((k) => normKat(k.nama) === nama);
+      if (ada) { this.tampilPesan('"' + nama + '" sudah ada di daftar' + (ada.aktif ? "" : " (nonaktif — klik Aktifkan)")); this.katCari = nama; return; }
+      this.katSibuk = true;
+      try {
+        const urutan = this.katData.reduce((m, k) => Math.max(m, Number(k.urutan) || 0), 0) + 1;
+        const { error } = await supabaseClient.from("overtime_kategori").insert({ nama, urutan });
+        if (error) throw error;
+        this.katBaru = ""; this.katCari = "";
+        await this.muatKatAdmin(); await this.muatKategori();
+        this.tampilPesanOk('Kategori "' + nama + '" ditambahkan');
+      } catch (e) { this.tampilPesan("Gagal menambah: " + this._pesanKat(e)); }
+      finally { this.katSibuk = false; }
+    },
+    async simpanNamaKat(k) {
+      const nama = normKat(this.katEditNama);
+      if (!nama) return;
+      if (nama === k.nama) { this.katEditId = null; return; }
+      if (this.katData.some((x) => x.id !== k.id && normKat(x.nama) === nama)) { this.tampilPesan('"' + nama + '" sudah ada di daftar'); return; }
+      if (!confirm('Ubah "' + k.nama + '" menjadi "' + nama + '"?\nData lembur lama yang memakai kategori ini ikut berubah.')) return;
+      this.katSibuk = true;
+      try {
+        const { error } = await supabaseClient.from("overtime_kategori").update({ nama }).eq("id", k.id);
+        if (error) throw error;
+        // Isian di form yang masih memakai tulisan lama ikut diganti.
+        for (const sf of ["1", "2"]) this.baris[sf].forEach((r) => { if (r.kategori === k.nama) r.kategori = nama; });
+        for (const sf of ["1", "2"]) { const m = new Map(); this.tersimpan[sf].forEach((v, id) => m.set(id, v.split(JSON.stringify(k.nama)).join(JSON.stringify(nama)))); this.tersimpan[sf] = m; }
+        this.katEditId = null;
+        await this.muatKatAdmin(); await this.muatKategori();
+        this.tampilPesanOk("Kategori diubah");
+      } catch (e) { this.tampilPesan("Gagal mengubah: " + this._pesanKat(e)); }
+      finally { this.katSibuk = false; }
+    },
+    async aktifKat(k, aktif) {
+      if (!aktif && !confirm('Nonaktifkan "' + k.nama + '"?\nKategori ini tidak muncul lagi di pilihan form. Data lama tetap aman.')) return;
+      this.katSibuk = true;
+      try {
+        const { error } = await supabaseClient.from("overtime_kategori").update({ aktif }).eq("id", k.id);
+        if (error) throw error;
+        await this.muatKatAdmin(); await this.muatKategori();
+        this.tampilPesanOk('"' + k.nama + '" ' + (aktif ? "diaktifkan" : "dinonaktifkan"));
+      } catch (e) { this.tampilPesan("Gagal: " + this._pesanKat(e)); }
+      finally { this.katSibuk = false; }
+    },
+    async gantiTanggal(e) {
+      const baru = e.target.value;
+      if (!baru || baru === this.tanggal) return;
+      if (this.adaPerubahan() && !confirm("Ada isian yang BELUM DISIMPAN di tanggal " + this.tanggal + ".\nPindah tanggal tanpa menyimpan?")) {
+        e.target.value = this.tanggal; return;
+      }
+      this.tanggal = baru;
+      await this.muatData();
+    },
+    // Periksa sebelum simpan. Mengembalikan daftar masalah (kosong = aman).
+    _periksa() {
+      const masalah = [];
+      for (const sf of ["1", "2"]) {
+        this.baris[sf].forEach((r, i) => {
+          const nik = String(r.nik || "").trim();
+          const lain = [r.mulai, r.selesai, r.line, r.jobdesk, r.kategori].some((v) => String(v || "").trim());
+          const no = "Shift " + sf + " baris " + (i + 1);
+          if (!nik) { if (lain) masalah.push({ sf, i, c: 0, t: no + ": NIK kosong" }); return; }
+          if (!r.nama) masalah.push({ sf, i, c: 0, t: no + ": NIK " + nik + " tidak ada di Data Karyawan" });
+          for (const [c, k] of [[2, "mulai"], [3, "selesai"]]) {
+            const v = String(r[k] || "").trim();
+            if (v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) masalah.push({ sf, i, c, t: no + ": jam " + k + " \"" + v + "\" tidak valid" });
+          }
+        });
+      }
+      return masalah;
+    },
+    async simpan() {
+      if (this.menyimpan || this.memuat) return;
+      if (this.edit) { const x = this.edit; this.selesaiEdit(x.sf, x.r, x.c); }
+      const masalah = this._periksa();
+      if (masalah.length) {
+        const m = masalah[0];
+        this.tampilPesan("Belum bisa disimpan. " + m.t + (masalah.length > 1 ? " (+" + (masalah.length - 1) + " masalah lain)" : ""));
+        if (m.sf !== this.tab) this.buka(m.sf);
+        this.$nextTick(() => this._pilih(m.sf, m.i, m.c));
+        return;
+      }
+      this.menyimpan = true; this.galatSimpan = "";
+      try {
+        for (const sf of ["1", "2"]) {
+          const { ubah, hapus } = this._rencana(sf);
+          if (ubah.length) {
+            const isi = ubah.map(({ r, i }) => ({
+              id: r.id, tanggal: this.tanggal, shift: Number(sf), urutan: i + 1,
+              nik: String(r.nik).trim(), nama: r.nama || null,
+              mulai: r.mulai || null, selesai: r.selesai || null,
+              line: String(r.line || "").trim() || null, jobdesk: String(r.jobdesk || "").trim() || null,
+              kategori: r.kategori || null,
+            }));
+            const { error } = await supabaseClient.from("overtime_log").upsert(isi, { onConflict: "id" });
+            if (error) throw error;
+          }
+          if (hapus.length) {
+            const { error } = await supabaseClient.from("overtime_log").delete().in("id", hapus);
+            if (error) throw error;
+          }
+          this._tandai(sf);
+        }
+        this.terakhirSimpan = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false });
+        this.toast = "";
+      } catch (e) {
+        console.error("Gagal menyimpan overtime_log:", e);
+        const pesan = String((e && e.message) || e);
+        this.galatSimpan = "Gagal menyimpan";
+        this.tampilPesan("Gagal menyimpan: " + (/foreign key|overtime_log_kategori_fkey/i.test(pesan) ? "ada KET. KATEGORI yang tidak ada di daftar"
+          : /row-level security|permission/i.test(pesan) ? "akun ini tidak punya izin menyimpan lembur" : pesan));
+      } finally {
+        this.menyimpan = false;
+      }
+    },
+    async muatKaryawan() {
+      try {
+        const { data, error } = await supabaseClient.from("karyawan_master").select("nik,nama").order("nama").limit(5000);
+        if (error) throw error;
+        this.karyawan = (data || []).filter((k) => k.nik && k.nama).map((k) => ({ nik: String(k.nik).trim(), nama: String(k.nama).trim() }));
+      } catch (e) { console.error("Gagal memuat karyawan_master:", e); }
+    },
+    // Ketik NIK -> nama terisi, dan sebaliknya.
+    isiDariNik(r) {
+      // NAMA tidak bisa diketik: selalu mengikuti NIK. NIK kosong / tidak
+      // terdaftar di Data Karyawan -> NAMA ikut kosong.
+      const k = this.karyawan.find((x) => x.nik === String(r.nik || "").trim());
+      r.nama = k ? k.nama : "";
+    },
+    isiDariNama(r) {
+      const n = String(r.nama || "").trim().toUpperCase();
+      const k = this.karyawan.find((x) => x.nama.toUpperCase() === n);
+      if (k) { r.nik = k.nik; r.nama = k.nama; }
+    },
+    // Jam diketik bebas lalu dirapikan ke HH:MM 24 jam: "1600" / "16.00" / "16" -> "16:00", "730" -> "07:30".
+    rapikanJam(v) {
+      const t = String(v || "").trim().replace(/[.,;]/g, ":");
+      if (!t) return "";
+      let h, m;
+      const a = /^(\d{1,2}):(\d{1,2})$/.exec(t);
+      if (a) { h = +a[1]; m = +a[2]; }
+      else if (/^\d{1,4}$/.test(t)) { if (t.length <= 2) { h = +t; m = 0; } else { h = +t.slice(0, -2); m = +t.slice(-2); } }
+      else return t;
+      if (h > 23 || m > 59) return t;
+      return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
+    },
+    // Total jam dari Mulai-Selesai. Selesai lebih kecil dari Mulai = lewat tengah malam (shift 2).
+    // Total jam lembur = Selesai - Mulai, DIKURANGI jam istirahat yang ikut terlewati.
+    // Jam istirahat TETAP setiap hari (hari kerja, Sabtu, Minggu, tanggal merah),
+    // kecuali Jumat yang punya jadwal sendiri. Diambil dari jeda antar blok di
+    // tabel blok jam produksi (JADWAL_BLOK_JAM: senKam1 / jumat1 / shift2).
+    // Sama persis dengan hitungan di database (fungsi overtime_log_isi_otomatis)
+    // -- kalau diubah, ubah keduanya.  Angka = menit sejak 00:00.
+    IST_SENKAM: [[570, 580], [710, 750], [870, 880], [960, 975], [1095, 1110]],   // 09:30-09:40, 11:50-12:30, 14:30-14:40, 16:00-16:15, 18:15-18:30
+    IST_JUMAT:  [[570, 580], [690, 760], [870, 880], [990, 1005], [1095, 1110]],  // 09:30-09:40, 11:30-12:40, 14:30-14:40, 16:30-16:45, 18:15-18:30
+    IST_SHIFT2: [[1290, 1300], [1420, 1460], [140, 150], [270, 300]],             // 21:30-21:40, 23:40-00:20, 02:20-02:30, 04:30-05:00 (setiap hari)
+    namaHari() {
+      if (!this.tanggal) return "";
+      const [y, m, d] = this.tanggal.split("-").map(Number);
+      return ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"][new Date(y, m - 1, d).getDay()];
+    },
+    hariJumat() {
+      if (!this.tanggal) return false;
+      const [y, m, d] = this.tanggal.split("-").map(Number);
+      return new Date(y, m - 1, d).getDay() === 5;
+    },
+    totalJam(r) {
+      const m = /^(\d{1,2}):(\d{2})$/.exec(this.rapikanJam(r.mulai)), s = /^(\d{1,2}):(\d{2})$/.exec(this.rapikanJam(r.selesai));
+      if (!m || !s) return null;
+      const a = Number(m[1]) * 60 + Number(m[2]);
+      let b = Number(s[1]) * 60 + Number(s[2]);
+      if (b < a) b += 1440;                       // lewat tengah malam (shift 2)
+      let menit = b - a;
+      const daftar = (this.hariJumat() ? this.IST_JUMAT : this.IST_SENKAM).concat(this.IST_SHIFT2);
+      for (const [is, ie] of daftar) for (const geser of [-1440, 0, 1440]) {
+        menit -= Math.max(0, Math.min(b, ie + geser) - Math.max(a, is + geser));
+      }
+      return Math.max(0, menit) / 60;
+    },
+    teksJam(j) {
+      if (j === null || j === undefined) return "";
+      return (Math.round(j * 100) / 100).toLocaleString("id-ID", { maximumFractionDigits: 2 });
+    },
+    jumlahJam(sf) { return this.baris[sf].reduce((t, r) => t + (this.totalJam(r) || 0), 0); },
+    jumlahOrang(sf) { return this.baris[sf].filter((r) => String(r.nik || r.nama || "").trim()).length; },
+    // =========================================================
+    // Blok, salin, tempel seperti Excel.
+    // Kolom grid (tanpa NO): 0 NIK | 1 NAMA | 2 MULAI | 3 SELESAI |
+    // 4 TOTAL JAM | 5 LINE | 6 JOBSDESK | 7 KET. KATEGORI.
+    // NAMA & TOTAL JAM ikut tersalin, tapi dilewati saat ditempel.
+    // =========================================================
+    KOLOM: ["nik", "nama", "mulai", "selesai", "total", "line", "jobdesk", "kategori"],
+    KATEGORI,
+    dd: { buka: false, isi: [], idx: -1, gaya: "" },
+    toast: "",
+    _toastT: null,
+    toastOk: false,
+    tampilPesan(t) { this.toastOk = false; this.toast = t; clearTimeout(this._toastT); this._toastT = setTimeout(() => { this.toast = ""; }, 3500); },
+    tampilPesanOk(t) { this.tampilPesan(t); this.toastOk = true; },
+    // Kategori baku dari isian bebas; null kalau tidak ada di daftar.
+    kategoriBaku(v) { const n = normKat(v); return n ? ((this._petaKat || PETA_KAT).get(n) || null) : ""; },
+    _petaKat: null,
+    // Daftar kategori diambil dari tabel overtime_kategori (yang aktif). Gagal -> pakai daftar bawaan di atas.
+    async muatKategori() {
+      try {
+        const { data, error } = await supabaseClient.from("overtime_kategori").select("nama,aktif,urutan").order("urutan").order("nama");
+        if (error) throw error;
+        const aktif = (data || []).filter((k) => k.aktif).map((k) => k.nama);
+        if (aktif.length) { this.KATEGORI = aktif; this._petaKat = new Map(aktif.map((k) => [normKat(k), k])); }
+      } catch (e) { console.error("Gagal memuat overtime_kategori, pakai daftar bawaan:", e); }
+    },
+    ddSaring(v) {
+      if (!this.dd.buka) return;
+      const q = normKat(v);
+      const awal = [], isi = [];
+      this.KATEGORI.forEach((k) => { const n = normKat(k); if (!q || n.includes(q)) (n.startsWith(q) ? awal : isi).push(k); });
+      this.dd.isi = awal.concat(isi);
+      this.dd.idx = q && this.dd.isi.length ? 0 : -1;
+      this.$nextTick(() => { const el = document.querySelector(".ot-dd-item.aktif"); if (el) el.scrollIntoView({ block: "nearest" }); });
+    },
+    ddBuka(sf, r, c, penuh) {
+      const w = this._wrap(); const td = w && w.querySelector(`td[data-r="${r}"][data-c="${c}"]`); if (!td) return;
+      const b = td.getBoundingClientRect();
+      const bawah = window.innerHeight - b.bottom, atas = b.top;
+      const ke = bawah >= 200 || bawah >= atas;
+      this.dd.gaya = `left:${Math.round(b.left)}px;width:${Math.round(Math.max(b.width, 300))}px;` +
+        (ke ? `top:${Math.round(b.bottom)}px;max-height:${Math.max(120, Math.min(280, bawah - 8))}px;` : `bottom:${Math.round(window.innerHeight - b.top)}px;max-height:${Math.max(120, Math.min(280, atas - 8))}px;`);
+      this.dd.buka = true;
+      // Dibuka dengan klik dua kali / F2: tampilkan SEMUA pilihan; mulai dengan mengetik: langsung tersaring.
+      this.ddSaring(penuh ? "" : (this.baris[sf][r] ? this.baris[sf][r].kategori : ""));
+      // Isi sel sudah ada di daftar -> sorot isi itu.
+      const now = this.kategoriBaku(this.baris[sf][r] && this.baris[sf][r].kategori);
+      if (now) { const j = this.dd.isi.indexOf(now); if (j >= 0) this.dd.idx = j; }
+    },
+    ddTutup() { this.dd.buka = false; this.dd.idx = -1; },
+    ddPilih(k) {
+      const x = this.edit; if (!x || x.c !== 7) return;
+      const row = this.baris[x.sf][x.r]; if (row) row.kategori = k;
+      this.selesaiEdit(x.sf, x.r, x.c);
+      this._pilih(x.sf, Math.min(this.baris[x.sf].length - 1, x.r + 1), x.c);
+    },
+    // ---- Undo / Redo: riwayat isi tabel, terpisah per shift, maks. 100 langkah ----
+    riwayat: { "1": { u: [], r: [] }, "2": { u: [], r: [] } },
+    _salinBaris(sf) { return this.baris[sf].map((r) => ({ ...r })); },
+    _catat(sf, foto) {
+      const h = this.riwayat[sf];
+      h.u.push(foto || this._salinBaris(sf));
+      if (h.u.length > 100) h.u.shift();
+      h.r = [];
+    },
+    bisaUndo(sf) { return !!(this.riwayat[sf] && this.riwayat[sf].u.length); },
+    bisaRedo(sf) { return !!(this.riwayat[sf] && this.riwayat[sf].r.length); },
+    _pulihkan(sf, isi) {
+      this.baris[sf] = isi;
+      const n = isi.length - 1;
+      if (this.sel && this.sel.sf === sf) { const s = this.sel; s.ar = Math.min(s.ar, n); s.fr = Math.min(s.fr, n); }
+      this.$nextTick(() => this.paskanLayar());
+    },
+    undo(sf) {
+      if (this.edit) { const x = this.edit; this.selesaiEdit(x.sf, x.r, x.c); }
+      const h = this.riwayat[sf]; if (!h || !h.u.length) return;
+      h.r.push(this._salinBaris(sf));
+      this._pulihkan(sf, h.u.pop());
+      const w = this._wrap(); if (w) w.focus({ preventScroll: true });
+    },
+    redo(sf) {
+      if (this.edit) { const x = this.edit; this.selesaiEdit(x.sf, x.r, x.c); }
+      const h = this.riwayat[sf]; if (!h || !h.r.length) return;
+      h.u.push(this._salinBaris(sf));
+      this._pulihkan(sf, h.r.pop());
+      const w = this._wrap(); if (w) w.focus({ preventScroll: true });
+    },
+    sel: null,          // { sf, ar, ac, fr, fc }  a = jangkar, f = ujung blok
+    edit: null,         // { sf, r, c, lama } sel yang sedang dalam mode ketik
+    _seret: false,
+    _rentang() {
+      const s = this.sel; if (!s) return null;
+      return { r1: Math.min(s.ar, s.fr), r2: Math.max(s.ar, s.fr), c1: Math.min(s.ac, s.fc), c2: Math.max(s.ac, s.fc) };
+    },
+    kelasSel(sf, r, c) {
+      const s = this.sel; if (!s || s.sf !== sf) return "";
+      const g = this._rentang();
+      const di = r >= g.r1 && r <= g.r2 && c >= g.c1 && c <= g.c2;
+      const banyak = g.r1 !== g.r2 || g.c1 !== g.c2;
+      return (di && banyak ? "ot-pilih " : "") + (r === s.fr && c === s.fc ? "ot-aktif" : "");
+    },
+    bisaIsi(c) { return c !== 1 && c !== 4; },
+    sedangEdit(sf, r, c) { const e = this.edit; return !!e && e.sf === sf && e.r === r && e.c === c; },
+    _sel(e) { const td = e.target.closest && e.target.closest("td[data-c]"); return td ? { r: +td.dataset.r, c: +td.dataset.c, td } : null; },
+    _wrap() { return [...document.querySelectorAll(".ot-wrap")].find((w) => w.offsetParent !== null); },
+    _inp(r, c) { const w = this._wrap(); return w && w.querySelector(`td[data-r="${r}"][data-c="${c}"] input`); },
+    _pilih(sf, r, c) {
+      this.sel = { sf, ar: r, ac: c, fr: r, fc: c };
+      const w = this._wrap(); if (!w) return;
+      if (document.activeElement !== w) w.focus({ preventScroll: true });
+      const td = w.querySelector(`td[data-r="${r}"][data-c="${c}"]`);
+      if (td) td.scrollIntoView({ block: "nearest", inline: "nearest" });
+    },
+    // Masuk mode ketik. ganti = huruf pertama yang diketik (isi lama diganti, seperti Excel).
+    mulaiEdit(sf, r, c, ganti) {
+      if (!this.bisaIsi(c)) return;
+      const row = this.baris[sf][r]; if (!row) return;
+      const k = this.KOLOM[c];
+      this.edit = { sf, r, c, lama: row[k], foto: this._salinBaris(sf) };
+      if (ganti !== undefined) { row[k] = ganti; if (k === "nik") this.isiDariNik(row); }
+      // Kotak langsung dibuka & difokus SAAT ITU JUGA (bukan menunggu Alpine), supaya
+      // ketikan cepat / scanner barcode tidak kehilangan huruf ke-2 dan seterusnya.
+      const inp = this._inp(r, c); if (!inp) return;
+      inp.readOnly = false;
+      if (ganti !== undefined) inp.value = row[k];
+      inp.focus();
+      const L = inp.value.length; try { inp.setSelectionRange(L, L); } catch (e) {}
+      if (c === 7) this.ddBuka(sf, r, c, ganti === undefined);
+    },
+    selesaiEdit(sf, r, c, batal) {
+      const e = this.edit; if (!e || e.sf !== sf || e.r !== r || e.c !== c) return;
+      const row = this.baris[sf][r]; const k = this.KOLOM[c];
+      if (row) {
+        if (batal) row[k] = e.lama;
+        if (k === "mulai" || k === "selesai") row[k] = this.rapikanJam(row[k]);
+        if (k === "nik") this.isiDariNik(row);
+        if (k === "kategori" && !batal) {
+          const baku = this.kategoriBaku(row[k]);
+          if (baku === null) { this.tampilPesan('Ditolak: "' + String(row[k]).trim() + '" tidak ada di daftar KET. KATEGORI'); row[k] = e.lama; }
+          else row[k] = baku;
+        }
+        if (!batal && String(row[k] || "") !== String(e.lama || "")) this._catat(sf, e.foto);
+      }
+      this.edit = null;
+      if (c === 7) this.ddTutup();
+    },
+    gridDown(e, sf) {
+      if (e.button !== 0) return;
+      const t = this._sel(e); if (!t) return;
+      if (this.sedangEdit(sf, t.r, t.c)) return;          // klik di dalam kotak yang sedang diketik: biarkan
+      e.preventDefault();
+      if (this.edit) { const x = this.edit; this.selesaiEdit(x.sf, x.r, x.c); }
+      if (e.shiftKey && this.sel && this.sel.sf === sf) { this.sel.fr = t.r; this.sel.fc = t.c; this._wrap().focus({ preventScroll: true }); return; }
+      this._pilih(sf, t.r, t.c);
+      this._seret = true;
+      const lepas = () => { this._seret = false; window.removeEventListener("mouseup", lepas); };
+      window.addEventListener("mouseup", lepas);
+    },
+    gridOver(e, sf) {
+      if (!this._seret || !this.sel || this.sel.sf !== sf) return;
+      const t = this._sel(e); if (!t) return;
+      if (t.r !== this.sel.fr || t.c !== this.sel.fc) { this.sel.fr = t.r; this.sel.fc = t.c; }
+    },
+    gridDbl(e, sf) {
+      const t = this._sel(e); if (!t || !this.bisaIsi(t.c)) return;
+      this._pilih(sf, t.r, t.c);
+      this.mulaiEdit(sf, t.r, t.c);
+    },
+    _nilaiSel(r, c) {
+      if (c === 4) return this.teksJam(this.totalJam(r));
+      return String(r[this.KOLOM[c]] || "");
+    },
+    _teksBlok(sf) {
+      const g = this._rentang(); const rows = this.baris[sf];
+      const out = [];
+      for (let i = g.r1; i <= g.r2; i++) {
+        const r = rows[i]; if (!r) continue;
+        const sel = [];
+        for (let c = g.c1; c <= g.c2; c++) sel.push(this._nilaiSel(r, c).replace(/[\t\r\n]+/g, " "));
+        out.push(sel.join("\t"));
+      }
+      return out.join("\r\n");
+    },
+    gridCopy(e, sf) {
+      if (this.edit || !this.sel || this.sel.sf !== sf) return;   // sedang mengetik: salin teks bawaan browser
+      e.preventDefault();
+      e.clipboardData.setData("text/plain", this._teksBlok(sf));
+    },
+    gridCut(e, sf) {
+      if (this.edit || !this.sel || this.sel.sf !== sf) return;
+      e.preventDefault();
+      e.clipboardData.setData("text/plain", this._teksBlok(sf));
+      this.hapusBlok(sf);
+    },
+    _isi(r, c, v) {
+      const k = this.KOLOM[c]; v = String(v == null ? "" : v).trim();
+      if (k === "mulai" || k === "selesai") v = this.rapikanJam(v);
+      if (k === "kategori") { const baku = this.kategoriBaku(v); if (baku === null) return false; v = baku; }
+      r[k] = v;
+      if (k === "nik") this.isiDariNik(r);
+      return true;
+    },
+    hapusBlok(sf) {
+      const g = this._rentang(); if (!g) return;
+      this._catat(sf);
+      for (let i = g.r1; i <= g.r2; i++) { const r = this.baris[sf][i]; if (!r) continue;
+        for (let c = g.c1; c <= g.c2; c++) if (this.bisaIsi(c)) this._isi(r, c, ""); }
+    },
+    gridPaste(e, sf) {
+      if (this.edit || !this.sel || this.sel.sf !== sf) return;   // sedang mengetik: tempel ke dalam kotak
+      e.preventDefault();
+      let data = ((e.clipboardData && e.clipboardData.getData("text/plain")) || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+      if (data.endsWith("\n")) data = data.slice(0, -1);
+      const grid = data.split("\n").map((b) => b.split("\t"));
+      const dR = grid.length, dC = Math.max(...grid.map((b) => b.length));
+      const g = this._rentang();
+      const sR = g.r2 - g.r1 + 1, sC = g.c2 - g.c1 + 1;
+      // Seperti Excel: blok tujuan lebih besar & kelipatan ukuran salinan -> salinan diulang
+      // memenuhi blok (1 sel disalin ke 10 sel di bawahnya = 10 sel terisi).
+      const ulang = (sR > dR || sC > dC) && sR % dR === 0 && sC % dC === 0;
+      const tR = ulang ? sR : dR, tC = ulang ? sC : dC;
+      this._catat(sf);
+      const perlu = g.r1 + tR - this.baris[sf].length;
+      if (perlu > 0) this._tambah(sf, perlu);
+      let tolak = 0; const contoh = [];
+      for (let i = 0; i < tR; i++) {
+        const r = this.baris[sf][g.r1 + i]; if (!r) continue;
+        for (let j = 0; j < tC; j++) {
+          const c = g.c1 + j; if (c > 7 || !this.bisaIsi(c)) continue;
+          const v = (grid[i % dR] || [])[j % dC];
+          if (v !== undefined && this._isi(r, c, v) === false) { tolak++; if (contoh.length < 2) contoh.push('"' + String(v).trim() + '"'); }
+        }
+      }
+      if (tolak) this.tampilPesan(tolak + " isian KET. KATEGORI ditolak (tidak ada di daftar): " + contoh.join(", ") + (tolak > 2 ? ", ..." : ""));
+      this.sel = { sf, ar: g.r1, ac: g.c1, fr: g.r1 + tR - 1, fc: Math.min(7, g.c1 + tC - 1) };
+      this._wrap().focus({ preventScroll: true });
+    },
+    gridKey(e, sf) {
+      const k = e.key;
+      const n = this.baris[sf].length;
+      // ---- Mode ketik ----
+      if (this.edit && this.edit.sf === sf) {
+        const x = this.edit;
+        if (x.c === 7 && this.dd.buka) {
+          if (k === "ArrowDown" || k === "ArrowUp") {
+            e.preventDefault();
+            const m = this.dd.isi.length; if (!m) return;
+            this.dd.idx = k === "ArrowDown" ? Math.min(m - 1, this.dd.idx + 1) : Math.max(0, this.dd.idx - 1);
+            this.$nextTick(() => { const el = document.querySelector(".ot-dd-item.aktif"); if (el) el.scrollIntoView({ block: "nearest" }); });
+            return;
+          }
+          if ((k === "Enter" || k === "Tab") && this.dd.idx >= 0 && this.dd.isi[this.dd.idx]) {
+            const row = this.baris[sf][x.r]; if (row) row.kategori = this.dd.isi[this.dd.idx];
+          }
+        }
+        if (k === "Enter" || k === "Tab" || k === "ArrowUp" || k === "ArrowDown") {
+          e.preventDefault();
+          this.selesaiEdit(sf, x.r, x.c);
+          const d = k === "Tab" ? [0, e.shiftKey ? -1 : 1] : (k === "ArrowUp" || (k === "Enter" && e.shiftKey)) ? [-1, 0] : [1, 0];
+          this._pilih(sf, Math.max(0, Math.min(n - 1, x.r + d[0])), Math.max(0, Math.min(7, x.c + d[1])));
+        } else if (k === "Escape") {
+          e.preventDefault(); this.selesaiEdit(sf, x.r, x.c, true); this._pilih(sf, x.r, x.c);
+        }
+        // Huruf yang terlanjur jatuh ke tabel (bukan ke kotak) -> tambahkan ke isian.
+        if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.target.tagName !== "INPUT") {
+          e.preventDefault();
+          const row = this.baris[sf][x.r]; const kk = this.KOLOM[x.c];
+          if (row) { row[kk] = String(row[kk] || "") + k; if (kk === "nik") this.isiDariNik(row); }
+          const inp = this._inp(x.r, x.c); if (inp) { inp.readOnly = false; inp.focus(); }
+        }
+        return;   // tombol lain: mengetik biasa di dalam kotak
+      }
+      // ---- Mode pilih ----
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const kk = k.toLowerCase();
+        if (kk === "z" && !e.shiftKey) { e.preventDefault(); this.undo(sf); return; }
+        if (kk === "y" || (kk === "z" && e.shiftKey)) { e.preventDefault(); this.redo(sf); return; }
+      }
+      if (!this.sel || this.sel.sf !== sf) return;
+      const s = this.sel;
+      const g = this._rentang(); const banyak = g.r1 !== g.r2 || g.c1 !== g.c2;
+      const geser = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[k];
+      if (geser && e.shiftKey) {
+        e.preventDefault();
+        s.fr = Math.max(0, Math.min(n - 1, s.fr + geser[0])); s.fc = Math.max(0, Math.min(7, s.fc + geser[1])); return;
+      }
+      if (geser || k === "Enter" || k === "Tab") {
+        e.preventDefault();
+        const d = geser || (k === "Tab" ? [0, e.shiftKey ? -1 : 1] : [e.shiftKey ? -1 : 1, 0]);
+        this._pilih(sf, Math.max(0, Math.min(n - 1, s.fr + d[0])), Math.max(0, Math.min(7, s.fc + d[1]))); return;
+      }
+      if (k === "Delete" || k === "Backspace") { e.preventDefault(); this.hapusBlok(sf); return; }
+      if (k === "Escape" && banyak) { this._pilih(sf, s.fr, s.fc); return; }
+      if (k === "F2") { e.preventDefault(); this._pilih(sf, s.fr, s.fc); this.mulaiEdit(sf, s.fr, s.fc); return; }
+      // Langsung mengetik: masuk mode ketik, isi lama diganti huruf yang diketik.
+      if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && this.bisaIsi(s.fc)) {
+        e.preventDefault();
+        this._pilih(sf, s.fr, s.fc);
+        this.mulaiEdit(sf, s.fr, s.fc, k);
+      }
+    },
+    _tambah(sf, n) { for (let i = 0; i < n; i++) this.baris[sf].push(barisKosong()); this.$nextTick(() => this.paskanLayar()); },
+    tambahBaris(sf, n) { this._catat(sf); this._tambah(sf, n); },
+    kosongkan(sf) {
+      if (!confirm("Kosongkan semua isian Shift " + sf + "?\nData baru terhapus dari database setelah tombol Simpan ditekan.\n(Bisa dibatalkan dengan Undo / Ctrl+Z)")) return;
+      this._catat(sf);
+      this.baris[sf] = Array.from({ length: BARIS_AWAL }, barisKosong);
+      { const w = this._wrap(); if (w) w.focus({ preventScroll: true }); }
+      this.$nextTick(() => this.paskanLayar());
+    },
+    tanggalPanjang() {
+      if (!this.tanggal) return "";
+      const [y, m, d] = this.tanggal.split("-").map(Number);
+      const t = new Date(y, m - 1, d);
+      const hari = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"][t.getDay()];
+      const bulan = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"][m - 1];
+      return hari + ", " + String(d).padStart(2, "0") + " " + bulan + " " + y;
+    },
+  };
+}
+
+/* ── Card Effects: 3D Tilt + Ripple (sama dengan halaman Pilih Line) ── */
+function initCardEffects() {
+  const cards = document.querySelectorAll('.line-card');
+
+  cards.forEach(card => {
+    /* 3D tilt on mousemove */
+    card.addEventListener('mousemove', e => {
+      const r = card.getBoundingClientRect();
+      const x = e.clientX - r.left;
+      const y = e.clientY - r.top;
+      const cx = r.width / 2;
+      const cy = r.height / 2;
+      const rotateX = ((y - cy) / cy) * -6;   /* max 6deg */
+      const rotateY = ((x - cx) / cx) * 8;    /* max 8deg */
+      card.style.transform = `perspective(600px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateY(-3px)`;
+    });
+
+    card.addEventListener('mouseleave', () => {
+      card.style.transform = '';
+    });
+
+    /* Ripple on click */
+    card.addEventListener('click', e => {
+      const r = card.getBoundingClientRect();
+      const size = Math.max(r.width, r.height);
+      const x = e.clientX - r.left - size / 2;
+      const y = e.clientY - r.top - size / 2;
+      const ripple = document.createElement('span');
+      ripple.classList.add('ripple');
+      ripple.style.cssText = `width:${size}px;height:${size}px;left:${x}px;top:${y}px`;
+      card.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 600);
+    });
+  });
+}
+</script>
+</body>
+</html>

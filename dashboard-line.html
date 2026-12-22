@@ -574,7 +574,28 @@ function dashboardLinePage() {
     dlMenu: ["E-02", "E-03", "E-04", "E-05", "E-06", "E-07"].map((l) => ({ tab: l, label: l })),
     async init() {
       this.pasangPesan();
-      if (await this.initBase()) { await this.$nextTick(); this.perjamAuto(); this.muatPerjam(); this.muatFoto(); this.mulaiRealtime(); await this.muat(); }
+      // initBase() mengisi profil dari ingatan SEBELUM menunggu apa pun, lalu
+      // baru login + ambil profil dari server (dua kali bolak-balik jaringan).
+      // Dulu pengambilan data menunggu keduanya selesai. Sekarang, kalau
+      // ingatan menyatakan akun ini boleh melihat, data langsung diambil
+      // bersamaan -- server tetap menolak lewat RLS kalau ternyata tidak boleh.
+      const siap = this.initBase();
+      let dini = false, tabDini = null;
+      if (this.profile && this.bolehLihat()) {
+        if (this.isLine() && this.profile.kode_line) this.activeTab = this.profile.kode_line;
+        dini = true; tabDini = this.activeTab;
+        await this.$nextTick();
+        this.perjamAuto(); this.muatPerjam(); this.muatFoto(); this.mulaiRealtime();
+        var muatDini = this.muat();
+      }
+      if (await siap) {
+        if (!dini) { await this.$nextTick(); this.perjamAuto(); this.muatPerjam(); this.muatFoto(); this.mulaiRealtime(); await this.muat(); }
+        else {
+          await muatDini;
+          // Profil dari server ternyata mengubah line (akun Line) -> ambil ulang untuk line yang benar.
+          if (this.activeTab !== tabDini && this.bolehLihat()) { this.perjamAuto(); this.muatPerjam(); this.muatFoto(); await this.muat(); }
+        }
+      }
     },
   };
   // Gabungkan dengan data & grafik (assets/dashboard-line.js) TANPA

@@ -106,7 +106,7 @@
      dipakai halaman Perencanaan Produksi, supaya tabel DATA IN & OUT dan
      grafik CONTROL STOCK di bawah tidak bisa berselisih angka. -->
 <script src="assets/produksi-join.js?v=20261208a"></script>
-<script src="assets/stock-balance.js?v=20261216c"></script>
+<script src="assets/stock-balance.js?v=20261218a"></script>
 <script src="assets/plan-produksi.js?v=20261216a"></script>
 <script src="assets/plan-result.js?v=20261217b"></script>
 <script src="assets/realtime.js"></script>
@@ -207,7 +207,7 @@
           </div>
         </template>
         <template x-if="!bulananLoading">
-          <div class="dxy">
+          <div class="dxy dx-lancar" :class="bulananDim ? 'dx-dim' : ''">
 
             <!-- ===== Baris 1: Filter bar (Bulan/Tahun + Line) ===== -->
             <div class="dxy-filterbar">
@@ -892,7 +892,7 @@
     <!-- ===== TAB: KONTROL ATTENDANCE (placeholder angka 0, belum ada fetch/RPC) ===== -->
     <template x-if="activeTab === 'attendance'">
       <div class="dxy-fill">
-        <div class="dxy">
+        <div class="dxy dx-lancar" :class="attendanceDim ? 'dx-dim' : ''">
 
           <!-- ===== Baris 1: Filter bar (Bulan/Tahun) + toggle Bulanan/Tahunan (kanan) ===== -->
           <div class="dxy-filterbar">
@@ -1385,7 +1385,7 @@
         </template>
 
         <template x-if="!planLoading">
-          <div class="dash-body">
+          <div class="dash-body plan-masuk" :class="planGanti ? 'plan-ganti' : ''">
 
             <!-- Ringkasan sehari dalam satu baris: pertanyaan "hari ini
                  tercapai atau tidak" terjawab tanpa membaca tabelnya. -->
@@ -1602,6 +1602,7 @@
           <div class="csw">
             <div class="csw-head">
               <p class="csw-judul">CONTROL STOCK WELDING EXHAUST</p>
+              <span class="csw-sim" x-show="cswSim.aktif" x-cloak :title="'Angka IN ( Produksi ) di grafik ini sedang disimulasikan. Data asli tidak berubah.'">MODE SIMULASI<template x-if="cswSim.oleh"><span x-text="' · oleh ' + cswSim.oleh"></span></template></span>
               <div class="csw-pilih">
                 <input type="month" class="csw-bulan" x-model="cswBulanInput">
                 <button type="button" class="csw-kini" x-show="!cswBulanIniAktif()"
@@ -1612,7 +1613,7 @@
             <template x-if="cswError">
               <div class="error-msg" x-text="cswError"></div>
             </template>
-            <template x-if="!cswError && cswLoading">
+            <template x-if="!cswError && cswLoading && cswKartu.length === 0">
               <p class="csw-kosong">Memuat daftar part\u2026</p>
             </template>
             <template x-if="!cswError && !cswLoading && cswKartu.length === 0">
@@ -1622,9 +1623,9 @@
               </p>
             </template>
 
-            <div class="csw-grid" x-show="cswKartu.length > 0">
+            <div class="csw-grid" :class="cswLoading && cswKartu.length > 0 ? 'csw-ganti' : ''" x-show="cswKartu.length > 0">
               <template x-for="k in cswKartu" :key="k.kunci">
-                <div class="csw-sel">
+                <div class="csw-sel csw-masuk">
                   <p class="csw-sel-judul" x-text="k.judul"></p>
                   <div class="csw-plot" :title="'Scroll = zoom · tahan & geser = pindah · klik dua kali = ukuran awal'">
                     <canvas :id="'csw-c-' + k.kunci"></canvas>
@@ -1667,16 +1668,16 @@
             </template>
 
             <div class="cd-wrap" x-show="cdBaris.length > 0">
-              <table class="cd-table">
+              <table class="cd-table" :style="'--cd-nw:' + cdWeekNama.length">
                 <thead>
                   <tr>
                     <th rowspan="2" class="cd-l1">NO</th>
                     <th rowspan="2" class="cd-l2">LINE</th>
                     <th rowspan="2" class="cd-l3">FII ID</th>
                     <th rowspan="2" class="cd-l4">PART NO</th>
-                    <th colspan="2" class="cd-grup">FORECAST</th>
+                    <th colspan="2" class="cd-grup cd-fgrup">FORECAST</th>
                     <th rowspan="2" class="cd-lapis"></th>
-                    <th :colspan="cdWeekNama.length" class="cd-grup">WEEK ( pcs )</th>
+                    <th :colspan="cdWeekNama.length" class="cd-grup cd-wgrup">WEEK ( pcs )</th>
                     <th rowspan="2" class="cd-tot">TOTAL</th>
                     <th rowspan="2" class="cd-pst">%</th>
                     <template x-for="d in cdDays" :key="'cd-h-'+d">
@@ -1686,10 +1687,10 @@
                     <th colspan="2" class="cd-grup cd-akhir">TOTAL</th>
                   </tr>
                   <tr>
-                    <th class="cd-sub">MONTH</th>
-                    <th class="cd-sub">DAY</th>
-                    <template x-for="w in cdWeekNama" :key="'cd-w-'+w">
-                      <th class="cd-sub" x-text="w"></th>
+                    <th class="cd-sub cd-l5">MONTH</th>
+                    <th class="cd-sub cd-l6">DAY</th>
+                    <template x-for="(w, wi) in cdWeekNama" :key="'cd-w-'+w">
+                      <th class="cd-sub cd-wk" :style="'left:' + (394 + wi * 48) + 'px'" x-text="w"></th>
                     </template>
                     <template x-for="d in cdDays" :key="'cd-s-'+d">
                       <template x-for="s in ['Plan Delv','Act Prod']" :key="'cd-s-'+d+'-'+s">
@@ -1722,16 +1723,16 @@
                         <td class="cd-l4 mono" :rowspan="b.jumlahLapis" x-text="b.part_number"></td>
                       </template>
                       <template x-if="b.pertama">
-                        <td class="cd-sel cd-angka" :rowspan="b.jumlahLapis"
+                        <td class="cd-sel cd-angka cd-l5" :rowspan="b.jumlahLapis"
                             x-text="cdAngka(b.fc_month)"></td>
                       </template>
                       <template x-if="b.pertama">
-                        <td class="cd-sel cd-angka" :rowspan="b.jumlahLapis"
+                        <td class="cd-sel cd-angka cd-l6" :rowspan="b.jumlahLapis"
                             x-text="cdAngka(b.fc_day)"></td>
                       </template>
                       <td class="cd-lapis" x-text="b.lapisNama"></td>
                       <template x-for="(w, wi) in cdWeekNama" :key="b.kunci+'-w-'+w">
-                        <td class="cd-sel cd-angka cd-week" x-text="cdWeekTeks(b, wi)"></td>
+                        <td class="cd-sel cd-angka cd-week cd-wk" :style="'left:' + (394 + wi * 48) + 'px'" x-text="cdWeekTeks(b, wi)"></td>
                       </template>
                       <template x-if="b.pertama">
                         <td class="cd-angka cd-tot" :rowspan="b.jumlahLapis" x-text="cdTotalTeks(b)"></td>
@@ -1742,15 +1743,16 @@
                       <template x-for="d in cdDays" :key="b.kunci+'-d-'+d">
                         <template x-for="s in ['p','a']" :key="b.kunci+'-d-'+d+'-'+s">
                           <td class="cd-sel cd-angka"
+                              :rowspan="b.jumlahLapis" x-show="b.pertama"
                               :class="[cdHariKerja(d) ? '' : 'cd-libur',
                                        s === 'a' ? 'cd-hari-akhir' : '',
                                        s === 'a' ? cdKelasAct(b, d) : '']"
                               x-text="b.lapisKunci === 'total' ? cdSelTeks(b, d, s) : ''"></td>
                         </template>
                       </template>
-                      <td class="cd-sel cd-akhir cd-angka"
+                      <td class="cd-sel cd-akhir cd-angka" :rowspan="b.jumlahLapis" x-show="b.pertama"
                           x-text="b.lapisKunci === 'total' ? cdTotalBaris(b, 'p') : ''"></td>
-                      <td class="cd-sel cd-akhir cd-angka"
+                      <td class="cd-sel cd-akhir cd-angka" :rowspan="b.jumlahLapis" x-show="b.pertama"
                           x-text="b.lapisKunci === 'total' ? cdTotalBaris(b, 'a') : ''"></td>
                     </tr>
                   </template>
@@ -1759,11 +1761,11 @@
                     <td class="cd-l2"></td>
                     <td class="cd-l3"></td>
                     <td class="cd-l4">TOTAL</td>
-                    <td class="cd-sel cd-angka" x-text="cdJumlah('fc_total')"></td>
-                    <td class="cd-sel cd-angka" x-text="cdJumlah('order_per_day')"></td>
+                    <td class="cd-sel cd-angka cd-l5" x-text="cdJumlah('fc_total')"></td>
+                    <td class="cd-sel cd-angka cd-l6" x-text="cdJumlah('order_per_day')"></td>
                     <td class="cd-lapis"></td>
                     <template x-for="(w, wi) in cdWeekNama" :key="'cd-jw-'+w">
-                      <td class="cd-sel cd-angka cd-week" x-text="cdWeekJumlah(wi, 'total')"></td>
+                      <td class="cd-sel cd-angka cd-week cd-wk" :style="'left:' + (394 + wi * 48) + 'px'" x-text="cdWeekJumlah(wi, 'total')"></td>
                     </template>
                     <td class="cd-angka cd-tot" x-text="cdTotalSemuaTeks()"></td>
                     <td class="cd-angka cd-pst" x-text="cdPersenSemuaTeks()"></td>
