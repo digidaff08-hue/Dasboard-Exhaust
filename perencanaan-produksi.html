@@ -362,7 +362,43 @@
   }
 
   /* Balance minus: stok tidak menutup rencana kirim. Dibuat mencolok. */
+  /* ---- Mode simulasi IN ( Produksi ) ---- */
+  #csk-panel .csk-judul-baris { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  #csk-panel .csk-judul-baris .panel-title { margin: 0; }
+  #csk-panel .csk-sim-tombol { background: #B45309; color: #fff; border: 0; border-radius: 8px; padding: 7px 16px; font-weight: 700; cursor: pointer; }
+  #csk-panel .csk-sim-tombol:disabled { opacity: .55; cursor: default; }
+  #csk-panel .csk-sim-banner { display: flex; align-items: center; gap: 12px; margin: 10px 0; padding: 10px 14px; border: 2px solid #F59E0B; background: rgba(245,158,11,.14); border-radius: 10px; }
+  #csk-panel .csk-sim-banner b { color: #B45309; letter-spacing: .04em; }
+  #csk-panel .csk-sim-banner .csk-sim-teks { flex: 1; font-size: .85rem; }
+  #csk-panel .csk-sim-silang { background: #DC2626; color: #fff; border: 0; border-radius: 8px; width: 34px; height: 34px; font-size: 1.1rem; font-weight: 700; cursor: pointer; flex: 0 0 34px; }
+  #csk-panel .csk-sim-silang:disabled { opacity: .55; cursor: default; }
+  #csk-panel .csk-sim-pesan { color: var(--danger, #EF4444); font-size: .85rem; margin: 4px 0; }
+  #csk-panel .fc-table td.csk-sim-sel { padding: 0; }
+  #csk-panel .fc-table td.csk-sim-sel > span { display: block; padding: 0 3px; }
+  #csk-panel .fc-table td.csk-sim-sel input.csk-sim-in { width: 100%; min-width: 34px; box-sizing: border-box; border: 1px dashed #F59E0B; background: rgba(245,158,11,.10); text-align: right; font: inherit; font-size: inherit; padding: 1px 3px; color: inherit; }
+  #csk-panel .fc-table td.csk-sim-ubah { background: rgba(245,158,11,.30); font-weight: 700; }
+  #csk-panel .fc-table td.csk-sim-ubah input.csk-sim-in { background: rgba(245,158,11,.30); border-style: solid; }
   #csk-panel .fc-table td.csk-minus { color: var(--danger, #EF4444); font-weight: 700; }
+
+  /* ---- Tab Forecast: kolom FIID sampai JENIS DIKUNCI di kiri ----
+     Yang bergeser saat digulir ke samping hanya kolom tanggal dan Total.
+     Lebar tiap kolom dipatok supaya posisi "left" kolom berikutnya pasti
+     pas (kalau lebar kolom berubah, hitung ulang semua left di bawah).
+     Jumlah: 68+124+60+72+104+40+66+62+56+116 = 768px. */
+  #fc-panel .fc-table .fcc { position: sticky; z-index: 2; background: var(--panel); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
+  #fc-panel .fc-table tbody tr:nth-child(even) > td.fcc { background: var(--panel-2); }
+  #fc-panel .fc-table tr.pv-calc-row > td.fcc { background: var(--panel-2); }
+  #fc-panel .fc-table thead th.fcc { z-index: 5; background: var(--panel-2); }
+  #fc-panel .fc-table .fcc-1  { left: 0px;     width: 68px;  min-width: 68px;  max-width: 68px;  }
+  #fc-panel .fc-table .fcc-2  { left: 68px;  width: 124px; min-width: 124px; max-width: 124px; }
+  #fc-panel .fc-table .fcc-3  { left: 192px; width: 60px;  min-width: 60px;  max-width: 60px;  }
+  #fc-panel .fc-table .fcc-4  { left: 252px; width: 72px;  min-width: 72px;  max-width: 72px;  }
+  #fc-panel .fc-table .fcc-5  { left: 324px; width: 104px;  min-width: 104px;  max-width: 104px;  }
+  #fc-panel .fc-table .fcc-6  { left: 428px; width: 40px;  min-width: 40px;  max-width: 40px;  }
+  #fc-panel .fc-table .fcc-7  { left: 468px; width: 66px;  min-width: 66px;  max-width: 66px;  }
+  #fc-panel .fc-table .fcc-8  { left: 534px; width: 62px;  min-width: 62px;  max-width: 62px;  }
+  #fc-panel .fc-table .fcc-9  { left: 596px; width: 56px;  min-width: 56px;  max-width: 56px;  }
+  #fc-panel .fc-table .fcc-10 { left: 652px; width: 116px; min-width: 116px; max-width: 116px; box-shadow: 3px 0 5px -2px rgba(0,0,0,.18); }
 
   .fc-table .csk-lapis-in_produksi { color: var(--text); }
   .fc-table .csk-lapis-out_lokal   { color: var(--success, #10B981); }
@@ -464,7 +500,7 @@
      Mentah. Diambil dari berkas yang sama supaya tidak ada dua versi
      aturan yang diam-diam berbeda. -->
 <script src="assets/produksi-join.js?v=20261208a"></script>
-<script src="assets/stock-balance.js?v=20261216c"></script>
+<script src="assets/stock-balance.js?v=20261218a"></script>
 <script src="assets/plan-produksi.js?v=20261216a"></script>
 </head>
 <body>
@@ -682,16 +718,16 @@
                   <table class="pv-table fc-table">
                     <thead>
                       <tr>
-                        <th class="pv-sticky-1">FIID</th>
-                        <th class="pv-sticky-2">PART NO</th>
-                        <th class="fc-info">MODEL</th>
-                        <th class="fc-info">SEBANGO</th>
-                        <th class="fc-info">Packaging</th>
-                        <th class="fc-info csk-spq">SPQ</th>
-                        <th class="fc-info">Forecast</th>
-                        <th class="fc-info">ORDER/<br>DAY</th>
-                        <th class="fc-info fc-info-akhir">Stock<br>STO</th>
-                        <th class="fc-lapis fc-lapis-judul">JENIS</th>
+                        <th class="pv-sticky-1 fcc fcc-1">FIID</th>
+                        <th class="pv-sticky-2 fcc fcc-2">PART NO</th>
+                        <th class="fc-info fcc fcc-3">MODEL</th>
+                        <th class="fc-info fcc fcc-4">SEBANGO</th>
+                        <th class="fc-info fcc fcc-5">Packaging</th>
+                        <th class="fc-info csk-spq fcc fcc-6">SPQ</th>
+                        <th class="fc-info fcc fcc-7">Forecast</th>
+                        <th class="fc-info fcc fcc-8">ORDER/<br>DAY</th>
+                        <th class="fc-info fc-info-akhir fcc fcc-9">Stock<br>STO</th>
+                        <th class="fc-lapis fc-lapis-judul fcc fcc-10">JENIS</th>
                         <template x-for="d in fcDays" :key="'fc-h-'+d">
                           <th class="pv-day" :class="fcIsSunday(d) ? 'pv-sunday' : ''" x-text="d"></th>
                         </template>
@@ -711,45 +747,45 @@
                                  dipecah atas-bawah. Atas = lokal (1 baris), bawah =
                                  export (2 baris sisanya), persis seperti di sheet. -->
                             <template x-if="li === 0">
-                              <td class="pv-sticky-1 mono fc-gabung" :rowspan="fcPunyaEkspor(r) ? 1 : 3" x-text="r.fiid"></td>
+                              <td class="pv-sticky-1 mono fc-gabung fcc fcc-1" :rowspan="fcPunyaEkspor(r) ? 1 : 3" x-text="r.fiid"></td>
                             </template>
                             <template x-if="li === 1 && fcPunyaEkspor(r)">
-                              <td class="pv-sticky-1 mono fc-gabung fc-eks" rowspan="2" x-text="fcFiidEkspor(r)"></td>
+                              <td class="pv-sticky-1 mono fc-gabung fc-eks fcc fcc-1" rowspan="2" x-text="fcFiidEkspor(r)"></td>
                             </template>
                             <template x-if="li === 0">
-                              <td class="pv-sticky-2 mono fc-gabung" rowspan="3" x-text="r.part_number || '-'"></td>
+                              <td class="pv-sticky-2 mono fc-gabung fcc fcc-2" rowspan="3" x-text="r.part_number || '-'"></td>
                             </template>
                             <template x-if="li === 0">
-                              <td class="fc-info fc-gabung" rowspan="3" x-text="r.model || ''"></td>
+                              <td class="fc-info fc-gabung fcc fcc-3" rowspan="3" x-text="r.model || ''"></td>
                             </template>
                             <template x-if="li === 0">
-                              <td class="fc-info mono fc-gabung" :rowspan="fcPunyaEkspor(r) ? 1 : 3" x-text="r.sebango || ''"></td>
+                              <td class="fc-info mono fc-gabung fcc fcc-4" :rowspan="fcPunyaEkspor(r) ? 1 : 3" x-text="r.sebango || ''"></td>
                             </template>
                             <template x-if="li === 1 && fcPunyaEkspor(r)">
-                              <td class="fc-info mono fc-gabung fc-eks" rowspan="2" x-text="r.sebango_export || ''"></td>
+                              <td class="fc-info mono fc-gabung fc-eks fcc fcc-4" rowspan="2" x-text="r.sebango_export || ''"></td>
                             </template>
                             <template x-if="li === 0">
-                              <td class="fc-info fc-gabung" rowspan="3" x-text="r.packaging || ''"></td>
+                              <td class="fc-info fc-gabung fcc fcc-5" rowspan="3" x-text="r.packaging || ''"></td>
                             </template>
                             <template x-if="li === 0">
-                              <td class="fc-info mono fc-angka fc-gabung" rowspan="3" x-text="fcAngka(r.spq)"></td>
+                              <td class="fc-info mono fc-angka fc-gabung fcc fcc-6" rowspan="3" x-text="fcAngka(r.spq)"></td>
                             </template>
                             <template x-if="li === 0">
-                              <td class="fc-info mono fc-angka fc-gabung" :rowspan="fcPunyaEkspor(r) ? 1 : 3" x-text="fcAngka(r.total_forecast)"></td>
+                              <td class="fc-info mono fc-angka fc-gabung fcc fcc-7" :rowspan="fcPunyaEkspor(r) ? 1 : 3" x-text="fcAngka(r.total_forecast)"></td>
                             </template>
                             <template x-if="li === 1 && fcPunyaEkspor(r)">
-                              <td class="fc-info mono fc-angka fc-gabung fc-eks" rowspan="2" x-text="fcAngka(r.total_forecast_export)"></td>
+                              <td class="fc-info mono fc-angka fc-gabung fc-eks fcc fcc-7" rowspan="2" x-text="fcAngka(r.total_forecast_export)"></td>
                             </template>
                             <template x-if="li === 0">
-                              <td class="fc-info mono fc-angka fc-gabung" :rowspan="fcPunyaEkspor(r) ? 1 : 3" x-text="fcAngka(r.order_per_day)"></td>
+                              <td class="fc-info mono fc-angka fc-gabung fcc fcc-8" :rowspan="fcPunyaEkspor(r) ? 1 : 3" x-text="fcAngka(r.order_per_day)"></td>
                             </template>
                             <template x-if="li === 1 && fcPunyaEkspor(r)">
-                              <td class="fc-info mono fc-angka fc-gabung fc-eks" rowspan="2" x-text="fcAngka(r.order_per_day_export)"></td>
+                              <td class="fc-info mono fc-angka fc-gabung fc-eks fcc fcc-8" rowspan="2" x-text="fcAngka(r.order_per_day_export)"></td>
                             </template>
                             <template x-if="li === 0">
-                              <td class="fc-info mono fc-angka fc-gabung fc-info-akhir" rowspan="3" x-text="fcAngka(r.stock_sto)"></td>
+                              <td class="fc-info mono fc-angka fc-gabung fc-info-akhir fcc fcc-9" rowspan="3" x-text="fcAngka(r.stock_sto)"></td>
                             </template>
-                            <td class="fc-lapis" :class="'fc-lapis-' + lp.kunci" x-text="lp.nama"></td>
+                            <td class="fc-lapis fcc fcc-10" :class="'fc-lapis-' + lp.kunci" x-text="lp.nama"></td>
                             <template x-for="d in fcDays" :key="'fc-c-'+r.fiid+'-'+lp.kunci+'-'+d">
                               <td class="mono fc-sel" :class="fcHariKerjaTgl(d) ? '' : 'fc-libur'"
                                   x-text="fcNilaiTeks(r.fiid, lp.kunci, d)"></td>
@@ -766,31 +802,31 @@
                       <template x-for="(lp, li) in FC_LAPIS" :key="'fc-tot-'+lp.kunci">
                         <tr class="pv-calc-row" :class="li === 0 ? 'pv-row-sep' : ''">
                           <template x-if="li === 0">
-                            <td class="pv-sticky-1 fc-gabung" rowspan="3">Total</td>
+                            <td class="pv-sticky-1 fc-gabung fcc fcc-1" rowspan="3">Total</td>
                           </template>
                           <template x-if="li === 0">
-                            <td class="pv-sticky-2 fc-gabung" rowspan="3">semua part</td>
+                            <td class="pv-sticky-2 fc-gabung fcc fcc-2" rowspan="3">semua part</td>
                           </template>
-                          <template x-if="li === 0"><td class="fc-info fc-gabung" rowspan="3"></td></template>
-                          <template x-if="li === 0"><td class="fc-info fc-gabung" rowspan="3"></td></template>
-                          <template x-if="li === 0"><td class="fc-info fc-gabung" rowspan="3"></td></template>
-                          <template x-if="li === 0"><td class="fc-info fc-gabung" rowspan="3"></td></template>
+                          <template x-if="li === 0"><td class="fc-info fc-gabung fcc fcc-3" rowspan="3"></td></template>
+                          <template x-if="li === 0"><td class="fc-info fc-gabung fcc fcc-4" rowspan="3"></td></template>
+                          <template x-if="li === 0"><td class="fc-info fc-gabung fcc fcc-5" rowspan="3"></td></template>
+                          <template x-if="li === 0"><td class="fc-info fc-gabung fcc fcc-6" rowspan="3"></td></template>
                           <template x-if="li === 0">
-                            <td class="fc-info mono fc-angka fc-gabung" :rowspan="fcAdaEkspor() ? 1 : 3" x-text="fcTotalForecastSemua()"></td>
+                            <td class="fc-info mono fc-angka fc-gabung fcc fcc-7" :rowspan="fcAdaEkspor() ? 1 : 3" x-text="fcTotalForecastSemua()"></td>
                           </template>
                           <template x-if="li === 1 && fcAdaEkspor()">
-                            <td class="fc-info mono fc-angka fc-gabung fc-eks" rowspan="2" x-text="fcTotalForecastSemua(true)"></td>
+                            <td class="fc-info mono fc-angka fc-gabung fc-eks fcc fcc-7" rowspan="2" x-text="fcTotalForecastSemua(true)"></td>
                           </template>
                           <template x-if="li === 0">
-                            <td class="fc-info mono fc-angka fc-gabung" :rowspan="fcAdaEkspor() ? 1 : 3" x-text="fcTotalOrderDay()"></td>
+                            <td class="fc-info mono fc-angka fc-gabung fcc fcc-8" :rowspan="fcAdaEkspor() ? 1 : 3" x-text="fcTotalOrderDay()"></td>
                           </template>
                           <template x-if="li === 1 && fcAdaEkspor()">
-                            <td class="fc-info mono fc-angka fc-gabung fc-eks" rowspan="2" x-text="fcTotalOrderDay(true)"></td>
+                            <td class="fc-info mono fc-angka fc-gabung fc-eks fcc fcc-8" rowspan="2" x-text="fcTotalOrderDay(true)"></td>
                           </template>
                           <template x-if="li === 0">
-                            <td class="fc-info fc-gabung fc-info-akhir" rowspan="3"></td>
+                            <td class="fc-info fc-gabung fc-info-akhir fcc fcc-9" rowspan="3"></td>
                           </template>
-                          <td class="fc-lapis" :class="'fc-lapis-' + lp.kunci" x-text="lp.nama"></td>
+                          <td class="fc-lapis fcc fcc-10" :class="'fc-lapis-' + lp.kunci" x-text="lp.nama"></td>
                           <template x-for="d in fcDays" :key="'fc-td-'+lp.kunci+'-'+d">
                             <td class="mono" x-text="fcColTotal(lp.kunci, d)"></td>
                           </template>
@@ -1113,7 +1149,21 @@
         <template x-if="activeTab === 'controlstock'">
           <div x-init="cskPasTinggi()" @resize.window="cskPasTinggi()">
             <div class="panel fc-penuh" id="csk-panel">
-              <p class="panel-title">DATA IN &amp; OUT</p>
+              <div class="csk-judul-baris">
+                <p class="panel-title">DATA IN &amp; OUT</p>
+                <button type="button" class="csk-sim-tombol" x-show="!cskSim.aktif && !cskLoading && cskRows.length > 0" :disabled="cskSimSibuk" @click="cskSimMulai()">Simulasi</button>
+              </div>
+
+              <div class="csk-sim-banner" x-show="cskSim.aktif" x-cloak>
+                <b>MODE SIMULASI</b>
+                <span class="csk-sim-teks">
+                  Dimulai oleh <b x-text="cskSim.oleh || 'pengguna lain'" style="letter-spacing:0"></b><span x-text="cskSimSejakTeks()"></span>.
+                  Angka <b style="letter-spacing:0">IN ( Produksi )</b> hari ini dan sesudahnya bisa diketik; Balance dan grafik Control Stock ikut berubah untuk semua orang.
+                  Data asli tidak berubah. Klik <b style="letter-spacing:0">✕</b> untuk keluar &mdash; semua angka simulasi dihapus.
+                </span>
+                <button type="button" class="csk-sim-silang" title="Keluar dari mode simulasi (hapus semua angka simulasi)" :disabled="cskSimSibuk" @click="cskSimHentikan()">✕</button>
+              </div>
+              <p class="csk-sim-pesan" x-show="cskSimPesan" x-text="cskSimPesan"></p>
 
               <div class="form-grid">
                 <div class="field"><label>Bulan</label>
@@ -1195,9 +1245,23 @@
                           <td class="fc-info mono fc-angka fc-gabung fc-info-akhir" :rowspan="b.jumlahLapis" x-text="fcAngka(b.end_stock)"></td>
                         </template>
                         <td class="fc-lapis" :class="'csk-lapis-' + b.lapisKunci" x-text="b.lapisNama"></td>
-                        <template x-for="d in cskDays" :key="'csk-c-'+b.kunci+'-'+d">
+                        <template x-for="d in (b.lapisKunci === 'in_produksi' && cskSim.aktif ? [] : cskDays)" :key="'csk-c-'+b.kunci+'-'+d">
                           <td class="mono fc-sel" :class="cskKelasSel(b.fiid, b.lapisKunci, d)"
                               x-text="cskNilaiTeks(b.fiid, b.lapisKunci, d)"></td>
+                        </template>
+                        <!-- Mode simulasi: baris IN ( Produksi ) hari ini dan sesudahnya jadi kotak ketik -->
+                        <template x-for="d in (b.lapisKunci === 'in_produksi' && cskSim.aktif ? cskDays : [])" :key="'csk-s-'+b.kunci+'-'+d">
+                          <td class="mono fc-sel csk-sim-sel" :class="cskKelasSel(b.fiid, b.lapisKunci, d) + (cskSimAda(b.fiid, d) ? ' csk-sim-ubah' : '')">
+                            <template x-if="cskSimBolehEdit(d)">
+                              <input type="text" inputmode="numeric" pattern="[0-9]*" class="csk-sim-in"
+                                     :value="cskSimNilaiTeks(b.fiid, d)" :aria-label="'IN Produksi ' + b.fiid + ' tanggal ' + d"
+                                     @focus="$event.target.select()" @change="cskSimUbah(b.fiid, d, $event)"
+                                     @keydown.enter.prevent="$event.target.blur()">
+                            </template>
+                            <template x-if="!cskSimBolehEdit(d)">
+                              <span x-text="cskNilaiTeks(b.fiid, b.lapisKunci, d)"></span>
+                            </template>
+                          </td>
                         </template>
                         <td class="pv-total mono" x-text="cskRowTotal(b.fiid, b.lapisKunci)"></td>
                       </tr>
@@ -1209,6 +1273,7 @@
               <p class="hint" style="margin-top:10px;" x-show="!cskLoading && cskRows.length > 0">
                 Baris <b>OUT ( Delivery Export )</b> hanya ada pada part yang diekspor.
                 Angkanya datang dari spreadsheet dan tidak bisa diketik di sini.
+                Tombol <b>Simulasi</b> hanya mengubah angka <b>IN ( Produksi )</b> sementara, untuk melihat sisa balance.
               </p>
             </div>
           </div>
@@ -1372,6 +1437,12 @@ function perencanaanPage() {
     cskGrid: {},          // cskGrid[fiid][lapis][tanggal]
     cskLoading: false,
     cskError: "",
+    // ---- Mode simulasi (angka disimpan di database, dilihat semua komputer) ----
+    cskSim: { aktif: false, oleh: "", sejak: null, versi: 0, nilai: {} },
+    cskInAsli: {},        // IN ( Produksi ) asli per FIID, sebelum ditimpa simulasi
+    cskSimSibuk: false,
+    cskSimPesan: "",
+    _cskSimTimer: null,
 
     // ---- DELIVERY LOKAL & EXPORT (dlv) ----
     // Cerminan tab "Delivery Lokal & Export" di spreadsheet. Dua lapis,
@@ -1944,6 +2015,116 @@ function perencanaanPage() {
       const n = this.cskNilai(fiid, lapis, d);
       return n !== null && Number.isFinite(n) && n < 0 ? k + " csk-minus" : k;
     },
+    // ═══════════ MODE SIMULASI ═══════════
+    cskSimTanggal(d) {
+      return this.cskYear + "-" + String(this.cskMonth).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+    },
+    cskSimBolehEdit(d) {
+      return this.cskSim.aktif && sbHariBolehSimulasi(this.cskYear, this.cskMonth, d);
+    },
+    cskSimAda(fiid, d) {
+      const s = this.cskSim.nilai[fiid];
+      return !!s && s[d] !== undefined;
+    },
+    // Isi kotak ketik: angka simulasi bila ada, kalau tidak IN asli (angka polos, tanpa koma).
+    cskSimNilaiTeks(fiid, d) {
+      const s = this.cskSim.nilai[fiid];
+      if (s && s[d] !== undefined) return String(s[d]);
+      const v = sbNilaiIn(this.cskNilai(fiid, "in_produksi", d), this.cskYear, this.cskMonth, d);
+      return v === null ? "" : String(v);
+    },
+    cskSimSejakTeks() {
+      if (!this.cskSim.sejak) return "";
+      const t = new Date(this.cskSim.sejak);
+      if (Number.isNaN(t.getTime())) return "";
+      const p2 = (n) => String(n).padStart(2, "0");
+      return " pada " + p2(t.getDate()) + "/" + p2(t.getMonth() + 1) + " " + p2(t.getHours()) + ":" + p2(t.getMinutes());
+    },
+    // Hitung ulang IN + Balance untuk satu part, di tempat (tidak mengganti seluruh cskGrid,
+    // supaya hanya sel part itu yang digambar ulang).
+    cskSimTerapkanFiid(r) {
+      const p = this.cskGrid[r.fiid] || (this.cskGrid[r.fiid] = {});
+      const gab = sbInGabungSimulasi(this.cskInAsli[r.fiid], this.cskSim.aktif ? this.cskSim.nilai[r.fiid] : null);
+      if (Object.keys(gab).length) p.in_produksi = gab; else delete p.in_produksi;
+      const bal = sbHitungBalance(r.end_stock, p, this.cskYear, this.cskMonth);
+      if (bal) p.balance = bal; else delete p.balance;
+    },
+    cskSimTerapkanSemua() {
+      for (const r of this.cskRows) this.cskSimTerapkanFiid(r);
+    },
+    async cskSimMulai() {
+      if (this.cskSimSibuk) return;
+      this.cskSimSibuk = true; this.cskSimPesan = "";
+      try {
+        const { error } = await supabaseClient.rpc("simulasi_mulai");
+        if (error) throw error;
+        await this.cskSimSegarkan(true);
+        if (!this.cskSim.aktif) throw new Error("mode simulasi tidak menyala");
+      } catch (e) {
+        this.cskSimPesan = "Gagal masuk mode simulasi: " + (e.message || e)
+          + " (SQL simulasi sudah dijalankan di Supabase?)";
+      } finally { this.cskSimSibuk = false; }
+    },
+    // Ketik angka di kotak simulasi. Kosong = hapus angka itu (kembali ke data asli).
+    async cskSimUbah(fiid, d, ev) {
+      const mentah = String(ev.target.value || "").replace(/[^0-9]/g, "");
+      const qty = mentah === "" ? null : Math.min(1000000, parseInt(mentah, 10));
+      const r = this.cskRows.find((x) => x.fiid === fiid);
+      if (!r) return;
+      // Tampil dulu (optimis), simpan ke database sesudahnya.
+      const nilai = { ...this.cskSim.nilai };
+      const per = { ...(nilai[fiid] || {}) };
+      if (qty === null) delete per[d]; else per[d] = qty;
+      if (Object.keys(per).length) nilai[fiid] = per; else delete nilai[fiid];
+      this.cskSim = { ...this.cskSim, nilai };
+      this.cskSimTerapkanFiid(r);
+      this.cskSimPesan = "";
+      ev.target.value = this.cskSimNilaiTeks(fiid, d);
+      const { data, error } = await supabaseClient.rpc("simulasi_set", { p_fiid: fiid, p_tanggal: this.cskSimTanggal(d), p_qty: qty });
+      if (error) {
+        this.cskSimPesan = "Angka simulasi gagal disimpan: " + (error.message || error);
+        await this.cskSimSegarkan(true);   // samakan lagi dengan isi database
+        return;
+      }
+      if (Number.isFinite(Number(data))) this.cskSim = { ...this.cskSim, versi: Number(data) };
+    },
+    // Keluar dari mode simulasi: SEMUA angka simulasi dihapus (untuk semua orang).
+    async cskSimHentikan() {
+      if (this.cskSimSibuk) return;
+      if (!window.confirm("Keluar dari mode simulasi?\n\nSemua angka simulasi akan DIHAPUS untuk semua orang, dan tampilan kembali ke data asli.")) return;
+      this.cskSimSibuk = true; this.cskSimPesan = "";
+      try {
+        const { error } = await supabaseClient.rpc("simulasi_hentikan");
+        if (error) throw error;
+        // Pastikan benar-benar hilang di database, bukan sekadar di layar.
+        const cek = await sbStatusSimulasi(supabaseClient);
+        if (cek.error || cek.aktif) throw new Error("simulasi masih tercatat di database");
+        this.cskSim = { aktif: false, oleh: "", sejak: null, versi: 0, nilai: {} };
+        this.cskSimTerapkanSemua();
+      } catch (e) {
+        this.cskSimPesan = "Gagal keluar dari mode simulasi: " + (e.message || e);
+        await this.cskSimSegarkan(true);
+      } finally { this.cskSimSibuk = false; }
+    },
+    // Ambil ulang status + angka simulasi (mis. orang lain mengubahnya) lalu gambar ulang.
+    async cskSimSegarkan() {
+      const sim = await sbAmbilSimulasi(supabaseClient, this.cskYear, this.cskMonth);
+      if (sim.error) return;
+      this.cskSim = { aktif: sim.aktif, oleh: sim.oleh, sejak: sim.sejak, versi: sim.versi, nilai: sim.nilai };
+      this.cskSimTerapkanSemua();
+    },
+    // Tiap 15 detik: kalau orang lain memulai / mengubah / menghentikan simulasi, ikut berubah.
+    cskSimMulaiPantau() {
+      if (this._cskSimTimer) return;
+      this._cskSimTimer = setInterval(async () => {
+        if (document.hidden || this.cskLoading || this.cskSimSibuk || !this.cskRows.length) return;
+        const f = document.activeElement;
+        if (f && f.classList && f.classList.contains("csk-sim-in")) return;   // sedang mengetik
+        const st = await sbStatusSimulasi(supabaseClient);
+        if (st.error) return;
+        if (st.aktif !== this.cskSim.aktif || (st.aktif && st.versi !== this.cskSim.versi)) await this.cskSimSegarkan();
+      }, 15000);
+    },
     cskNilai(fiid, lapis, d) {
       const p = this.cskGrid[fiid];
       const v = p && p[lapis] ? p[lapis][d] : undefined;
@@ -2338,11 +2519,12 @@ function perencanaanPage() {
       const periode = this.cskPeriode;
       const start = periode;
       const end = localDateStr(new Date(this.cskYear, this.cskMonth, 0));
-      const [bulanan, harian, produksi] = await Promise.all([
+      const [bulanan, harian, produksi, sim] = await Promise.all([
         supabaseClient.from("forecast_part_bulanan").select("*")
           .eq("periode", periode).order("urutan", { ascending: true }),
         this.cskAmbilHarian(start, end),
         this.cskAmbilProduksi(this.cskYear, this.cskMonth),
+        sbAmbilSimulasi(supabaseClient, this.cskYear, this.cskMonth),
       ]);
       this.cskLoading = false;
       if (bulanan.error) {
@@ -2374,10 +2556,26 @@ function perencanaanPage() {
           part.in_produksi = { ...isi };
         }
       }
+      // Simpan IN asli, lalu tempelkan angka simulasi (kalau mode simulasi aktif).
+      // Tabel simulasi belum dibuat / gagal dibaca -> abaikan, tampil seperti biasa.
+      const asli = {};
+      for (const r of this.cskRows) {
+        const p = grid[r.fiid];
+        asli[r.fiid] = p && p.in_produksi ? { ...p.in_produksi } : {};
+      }
+      this.cskInAsli = asli;
+      this.cskSim = sim.error ? { aktif: false, oleh: "", sejak: null, versi: 0, nilai: {} }
+        : { aktif: sim.aktif, oleh: sim.oleh, sejak: sim.sejak, versi: sim.versi, nilai: sim.nilai };
+      for (const r of this.cskRows) {
+        const p = grid[r.fiid] || (grid[r.fiid] = {});
+        const gab = sbInGabungSimulasi(asli[r.fiid], this.cskSim.aktif ? this.cskSim.nilai[r.fiid] : null);
+        if (Object.keys(gab).length) p.in_produksi = gab; else delete p.in_produksi;
+      }
       // Balance dihitung PALING AKHIR: dia memakai tiga lapis di atasnya,
       // jadi harus menunggu produksi ikut tertempel.
       this.cskHitungBalance(grid);
       this.cskGrid = grid;
+      this.cskSimMulaiPantau();
       // Baru sekarang barisnya disusun: cskPunyaExport() ikut melihat isi
       // grid, jadi part yang punya angka ekspor tapi tidak ada di
       // CSK_EXPORT tetap kebagian barisnya.

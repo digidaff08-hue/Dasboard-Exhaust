@@ -5,7 +5,7 @@
 // ini cuma men-cache HTML/CSS/JS-nya, bukan data produksi.
 // =========================================================
 // Naikkan versi ini tiap ada perubahan besar supaya cache lama dibuang.
-const CACHE_NAME = "v421-tooltip-melayang";
+const CACHE_NAME = "v441-menu-overtime";
 
 const SHELL_FILES = [
   "/login.html",
@@ -25,6 +25,7 @@ const SHELL_FILES = [
   "/reset-password.html",
   "/manifest.json",
   "/assets/style.css",
+  "/assets/plan-mesin.css",
   "/assets/supabaseClient.js",
   "/assets/cuti-jatah.js",
   "/assets/pengaturan.js",
