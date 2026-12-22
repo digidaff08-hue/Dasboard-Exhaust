@@ -760,6 +760,13 @@ function dkdBuildBoardHTML(line) {
         </select>
       </div>
     </div>
+    <style>
+      /* Blok yang ada downtime: SEMUA baris blok ikut merah muda. Aturan zebra umum
+         (tbody tr:nth-child(even) td) lebih kuat dari tr.dkd-row-alert td di style.css,
+         jadi baris genap tadinya tetap putih/abu -- di sini dikalahkan. */
+      .dkd-board tbody tr.dkd-row-alert:nth-child(n) td,
+      .dkd-board tbody tr.dkd-row-alert:nth-child(n):hover td { background:#fff1f0; }
+    </style>
     <div class="dkd-table-with-summary">
       <table class="dkd-main">
         <colgroup>
@@ -776,10 +783,12 @@ function dkdBuildBoardHTML(line) {
         <tbody class="dkd-tbody">${dkdBuildAllBlocksHTML(cols.length)}</tbody>
       </table>
       <div class="dkd-summary">
+        <div class="dkd-card"><div class="dkd-card-lbl">Dekidaka Rasio</div><div class="dkd-card-val dkd-dekidaka-rasio">0.0%</div></div>
         <div class="dkd-card"><div class="dkd-card-lbl">Jam Produksi (Menit)</div><div class="dkd-card-val dkd-jam-produksi">0</div></div>
         <div class="dkd-card"><div class="dkd-card-lbl">Qty Produksi</div><div class="dkd-card-val dkd-qty-produksi">0</div></div>
         <div class="dkd-card"><div class="dkd-card-lbl">Downtime (Menit)</div><div class="dkd-card-val dkd-downtime-menit">0</div></div>
         <div class="dkd-card"><div class="dkd-card-lbl">Downtime Rasio</div><div class="dkd-card-val dkd-downtime-rasio">0.0%</div></div>
+        <div class="dkd-card"><div class="dkd-card-lbl">Dandori (Menit)</div><div class="dkd-card-val dkd-dandori-total">0</div></div>
         <div class="dkd-card"><div class="dkd-card-lbl">Repair Qty</div><div class="dkd-card-val dkd-repair-qty">0</div></div>
         <div class="dkd-card"><div class="dkd-card-lbl">Straight Pass Rasio</div><div class="dkd-card-val dkd-straightpass">0</div></div>
       </div>
@@ -2487,6 +2496,33 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
     dekidakaApplyDowntime(container) {
       const rows = container._dkdRows || [];
       let totalMenit = 0;
+      // Keterangan "Mulai produksi H.MM" di kolom Masalah: jam baris produksi PALING
+      // AWAL di shift ini (dari Input Produksi Per Jam), ditaruh di blok tempat jam itu
+      // jatuh. Shift 2: jam sebelum 12:00 = sudah lewat tengah malam (urutannya di akhir).
+      let mulai = null;
+      const s2Mulai = ((container.querySelector(".dkd-shift") || {}).value || "") === "2";
+      (container._dkdProdRows || []).forEach((r) => {
+        const m = /^(\d{1,2}):(\d{2})/.exec(String(r.jam || ""));
+        if (!m) return;
+        const menit = Number(m[1]) * 60 + Number(m[2]);
+        const urut = s2Mulai && menit < 12 * 60 ? menit + 1440 : menit;
+        if (!mulai || urut < mulai.urut) mulai = { urut, menit, teks: Number(m[1]) + "." + m[2] };
+      });
+      // Blok tempat keterangan itu ditaruh: blok yang memuat jamnya; kalau jamnya
+      // jatuh di luar blok (mis. sebelum 07:15 atau saat break) -> blok berikutnya.
+      let blokMulai = 0;
+      if (mulai) {
+        let calon = 0, calonUrut = Infinity;
+        for (let n = 1; n <= DKD_TOTAL_BLOCKS; n++) {
+          const t = this.dekidakaGetTimesForBlock(container, n);
+          if (!t) continue;
+          const a = dkdTimeToMinutes(t[0]), z = dkdTimeToMinutes(t[1]);
+          if (dkdIsMinuteInRange(mulai.menit, a, z)) { blokMulai = n; break; }
+          const aUrut = s2Mulai && a < 12 * 60 ? a + 1440 : a;
+          if (aUrut > mulai.urut && aUrut < calonUrut) { calon = n; calonUrut = aUrut; }
+        }
+        if (!blokMulai) blokMulai = calon;
+      }
       for (let n = 1; n <= DKD_TOTAL_BLOCKS; n++) {
         const masalahCell = container.querySelector(`.dkd-masalah[data-block="${n}"]`);
         const penangananCell = container.querySelector(`.dkd-penanganan[data-block="${n}"]`);
@@ -2500,7 +2536,8 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
         const startMin = dkdTimeToMinutes(times[0]);
         const endMin = dkdTimeToMinutes(times[1]);
         const matched = rows.filter((r) => r.startTime && dkdIsMinuteInRange(dkdTimeToMinutes(r.startTime), startMin, endMin));
-        masalahCell.textContent = dkdFormatList(matched.map((r) => r.masalah));
+        const catatanMulai = mulai && n === blokMulai ? ["Mulai produksi " + mulai.teks] : [];
+        masalahCell.textContent = dkdFormatList(catatanMulai.concat(matched.map((r) => r.masalah)));
         penangananCell.textContent = dkdFormatList(matched.map((r) => r.penanganan));
         if (picCell) picCell.textContent = dkdFormatList(matched.map((r) => r.pic));
         const durasi = matched.reduce((sum, r) => sum + (r.durasiMenit || 0), 0);
@@ -2613,6 +2650,26 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
       // saja, perlakuan sama dengan performance_aggregate.
       const seenDandori = new Set();
       let whMenitProduksi = 0;
+      // Kartu bawah: Dekidaka Rasio = total Hasil Aktual / total Target dari sel
+      // yang ada produksinya (rumus sama dengan baris Rasio Dekidaka per blok),
+      // Dandori = jumlah menit dandori semua blok shift ini.
+      let rasioAktual = 0, rasioTarget = 0, dandoriTotal = 0;
+      // Kartu Jam Produksi = jam AKTUAL dari inputan Input Produksi Per Jam:
+      // rentang Waktu Awal - Waktu Akhir tiap baris produksi (yang masuk blok papan),
+      // digabung supaya jam yang tumpang tindih (beberapa stasiun / beberapa part
+      // di jam yang sama) tidak terhitung dua kali, lalu dipotong jam break resmi.
+      const rentangProd = [];
+      const tglVal = (container.querySelector(".dkd-tanggal") || {}).value || "";
+      const s2 = ((container.querySelector(".dkd-shift") || {}).value || "") === "2";
+      const keWaktu = (jam, patokan) => {
+        const m = /^(\d{1,2}):(\d{2})/.exec(String(jam || ""));
+        if (!m || !/^\d{4}-\d{2}-\d{2}$/.test(tglVal)) return null;
+        const [ty, tm, td] = tglVal.split("-").map(Number);
+        const h = Number(m[1]), mi = Number(m[2]);
+        let t = new Date(ty, tm - 1, td + (s2 && h < 12 ? 1 : 0), h, mi, 0, 0).getTime();
+        if (patokan != null && t <= patokan) t += 86400000;   // jam akhir lewat tengah malam
+        return t;
+      };
       for (let n = 1; n <= DKD_TOTAL_BLOCKS; n++) {
         const setVal = (col, rowIdx, text) => {
           const el = container.querySelector(`.dkd-val[data-block="${n}"][data-col="${col}"][data-row="${rowIdx}"]`);
@@ -2642,6 +2699,7 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
           dandori += r.dandoriMenit;
         });
         if (dandoriEl) dandoriEl.textContent = dandori > 0 ? String(dandori) : "";
+        dandoriTotal += dandori;
         const kolomLabels = dkdGetColumns(line);
         const menitBlok = ((endMin - startMin) + 1440) % 1440;
         if (matched.length) whMenitProduksi += menitBlok;
@@ -2663,9 +2721,14 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
           setVal(c, 1, qty > 0 ? String(qty) : "");
           // Rasio Dekidaka = Hasil Aktual / Target x 100 (dibulatkan, hanya kalau ada produksi & target).
           setVal(c, 2, (qty > 0 && tgt > 0) ? Math.round((qty / tgt) * 100) + "%" : "");
+          if (qty > 0 && tgt > 0) { rasioAktual += qty; rasioTarget += tgt; }
           setVal(c, 5, qty > 0 ? String(akum[c]) : "");
         });
       }
+      const elRasio = container.querySelector(".dkd-dekidaka-rasio");
+      if (elRasio) elRasio.textContent = rasioTarget > 0 ? ((rasioAktual / rasioTarget) * 100).toFixed(1) + "%" : "0.0%";
+      const elDandori = container.querySelector(".dkd-dandori-total");
+      if (elDandori) elDandori.textContent = String(dandoriTotal);
       // Kirim data per blok ke halaman induk (Grafik Perjam di Dashboard Line = Rasio Dekidaka per blok).
       if (new URLSearchParams(location.search).get("inline") === "1" && window.parent !== window) {
         try {
@@ -2689,6 +2752,30 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
         } catch (e) { console.error("Gagal kirim data Dekidaka ke induk:", e); }
       }
       container._dkdWhMenit = whMenitProduksi;
+      // Jam Produksi: SEMUA baris produksi shift ini (dihitung dari jam mulai produksi
+      // yang sebenarnya, walau di luar jam blok). Hanya baris yang SUDAH ada Qty Prod-nya:
+      // baris yang baru dibuat (jam akhir otomatis = akhir blok) tapi qty-nya belum diisi
+      // belum dihitung.
+      rows.forEach((r) => {
+        if (!(r.qty > 0)) return;
+        const a = keWaktu(r.jam, null), z = keWaktu(r.jamAkhir, a);
+        if (a != null && z != null && z > a) rentangProd.push([a, z]);
+      });
+      // Keterangan "Mulai produksi" di kolom Masalah ikut diperbarui begitu data produksi masuk.
+      if (container._dkdRows) this.dekidakaApplyDowntime(container);
+      // Gabungkan rentang yang tumpang tindih, lalu potong break resmi.
+      rentangProd.sort((p, q) => p[0] - q[0]);
+      const gabung = [];
+      rentangProd.forEach((r) => {
+        const akhir = gabung[gabung.length - 1];
+        if (akhir && r[0] <= akhir[1]) akhir[1] = Math.max(akhir[1], r[1]); else gabung.push([r[0], r[1]]);
+      });
+      let menitAktual = 0;
+      gabung.forEach(([a, z]) => {
+        const brk = typeof menitBreakDalamRentang === "function" ? menitBreakDalamRentang(new Date(a), new Date(z)) : 0;
+        menitAktual += Math.max(0, Math.round((z - a) / 60000) - brk);
+      });
+      container._dkdJamAktual = menitAktual;
       this.dekidakaUpdateKartuJam(container);
     },
     // Kartu ringkasan kanan papan (Jam Produksi, Qty Produksi, Downtime
@@ -2699,10 +2786,11 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
     //   Straight Pass Rasio = (produksi - repair) / produksi * 100
     //                         (rumus sama dgn kartu Straightpass
     //                          dashboard, di sini satuannya pcs)
-    // Jam Produksi = jumlah menit blok (kolom Waktu) yang ADA produksinya saja.
+    // Jam Produksi = jam AKTUAL dari inputan Input Produksi Per Jam (Waktu Awal -
+    // Waktu Akhir tiap baris produksi, tanpa dobel, dipotong break resmi).
     // Downtime Rasio = downtime / Jam Produksi x 100.
     dekidakaUpdateKartuJam(container) {
-      const whMenit = container._dkdWhMenit || 0;
+      const whMenit = container._dkdJamAktual != null ? container._dkdJamAktual : (container._dkdWhMenit || 0);
       const downtime = container._dkdDowntimeRingkas || 0;
       const a = container.querySelector(".dkd-jam-produksi");
       if (a) a.textContent = String(whMenit);
