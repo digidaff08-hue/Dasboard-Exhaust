@@ -2474,20 +2474,33 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
         p_mesin: line, p_start: range.start.toISOString(), p_end: range.end.toISOString(),
       });
       if (error) { console.error(`Gagal ambil downtime Dekidaka ${line}:`, error); return; }
-      const rows = (data || []).map((r) => ({
-        startTime: r.jam, masalah: r.masalah, penanganan: r.penanganan, pic: r.pic,
-        durasiMenit: Number(r.durasi_menit) || 0,
-      }));
+      // Jam kejadian ditempel otomatis di belakang keterangan Masalah: "(09:50 - 10:00)".
+      // Downtime: jam mulai + durasi; Dandori: jam mulai - jam selesai dari popup Dandori.
+      const hhmm = (menit) => { const m = ((Math.round(menit) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+      const jamKe = (teks) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(teks || "")); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+      const denganJam = (ket, a, z) => {
+        const t = String(ket || "").trim();
+        if (!t || a == null || z == null) return t;
+        return t + " (" + hhmm(a) + " - " + hhmm(z) + ")";
+      };
+      const rows = (data || []).map((r) => {
+        const durasi = Number(r.durasi_menit) || 0, a = jamKe(r.jam);
+        return {
+          startTime: r.jam, masalah: denganJam(r.masalah, a, a == null ? null : a + durasi), penanganan: r.penanganan, pic: r.pic,
+          durasiMenit: durasi,
+        };
+      });
       // Keterangan dandori (tabel dandori_ket) ikut tampil di kolom Masalah, diberi
       // awalan "Dandori:". Durasinya 0 di sini supaya tidak terhitung sebagai downtime
       // (menit dandori sudah tampil di baris Dandori papan). Tabel belum ada -> dilewati.
       try {
-        const dk = await supabaseClient.from("dandori_ket").select("waktu_mulai,keterangan")
+        const dk = await supabaseClient.from("dandori_ket").select("waktu_mulai,waktu_selesai,keterangan")
           .eq("mesin", line).gte("waktu_mulai", range.start.toISOString()).lt("waktu_mulai", range.end.toISOString()).order("waktu_mulai");
         if (!dk.error) (dk.data || []).forEach((x) => {
-          const t = new Date(x.waktu_mulai);
-          rows.push({ startTime: String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"),
-            masalah: "Dandori: " + (x.keterangan || ""), penanganan: "", pic: "", durasiMenit: 0 });
+          const t = new Date(x.waktu_mulai), u = new Date(x.waktu_selesai);
+          const a = t.getHours() * 60 + t.getMinutes(), z = Number.isNaN(u.getTime()) ? null : u.getHours() * 60 + u.getMinutes();
+          rows.push({ startTime: hhmm(a),
+            masalah: "Dandori: " + denganJam(x.keterangan || "", a, z), penanganan: "", pic: "", durasiMenit: 0 });
         });
       } catch (e) { /* dandori_ket belum ada / gagal -> abaikan */ }
       container._dkdRows = rows;
