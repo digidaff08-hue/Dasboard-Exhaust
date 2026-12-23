@@ -2493,49 +2493,154 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
       // Keterangan dandori (tabel dandori_ket) ikut tampil di kolom Masalah, diberi
       // awalan "Dandori:". Durasinya 0 di sini supaya tidak terhitung sebagai downtime
       // (menit dandori sudah tampil di baris Dandori papan). Tabel belum ada -> dilewati.
+      container._dkdDandori = [];
       try {
         const dk = await supabaseClient.from("dandori_ket").select("waktu_mulai,waktu_selesai,keterangan")
           .eq("mesin", line).gte("waktu_mulai", range.start.toISOString()).lt("waktu_mulai", range.end.toISOString()).order("waktu_mulai");
         if (!dk.error) (dk.data || []).forEach((x) => {
           const t = new Date(x.waktu_mulai), u = new Date(x.waktu_selesai);
+          if (!Number.isNaN(t.getTime()) && !Number.isNaN(u.getTime()))
+            container._dkdDandori.push([(t.getTime() - range.start.getTime()) / 60000, (u.getTime() - range.start.getTime()) / 60000]);
           const a = t.getHours() * 60 + t.getMinutes(), z = Number.isNaN(u.getTime()) ? null : u.getHours() * 60 + u.getMinutes();
           rows.push({ startTime: hhmm(a),
             masalah: "Dandori: " + denganJam(x.keterangan || "", a, z), penanganan: "", pic: "", durasiMenit: 0 });
         });
       } catch (e) { /* dandori_ket belum ada / gagal -> abaikan */ }
+      // Non-Produksi (Kat. 3, tabel dandori_log) shift ini: penanda "Selesai produksi"
+      // sebelum Kat. 3 dan "Mulai produksi" sesudahnya. Disimpan dalam menit sejak
+      // 00:00 tanggal papan (shift 2 lewat tengah malam = lebih dari 1440).
+      try {
+        const akhirAmbil = new Date(range.end.getTime() + 7 * 3600000);
+        const np = await supabaseClient.from("dandori_log").select("waktu_awal,waktu_akhir")
+          .eq("mesin", line).gte("waktu_awal", range.start.toISOString()).lt("waktu_awal", akhirAmbil.toISOString());
+        const s2 = ((container.querySelector(".dkd-shift") || {}).value || "") === "2";
+        container._dkdNonProd = np.error ? [] : (np.data || []).map((x) => {
+          const a = (new Date(x.waktu_awal).getTime() - range.start.getTime()) / 60000;
+          const z = x.waktu_akhir ? (new Date(x.waktu_akhir).getTime() - range.start.getTime()) / 60000 : a;
+          return [a, Math.max(a, z)];
+        }).filter(([a]) => (s2 ? a >= 1170 && a < 1860 : a >= 420 && a < 1180));
+      } catch (e) { container._dkdNonProd = []; }
       container._dkdRows = rows;
       this.dekidakaApplyDowntime(container);
+    },
+    // Planned stop akhir blok 8 (15 menit sesudah blok 8 berakhir; tidak dihitung jam
+    // kerja, tapi kalau dipakai produksi tetap dihitung). Menit sejak 00:00 tanggal papan.
+    dkdPlannedStop(tglVal, s2) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(tglVal || "")) return null;
+      const [y, m, d] = tglVal.split("-").map(Number);
+      const jumat = new Date(y, m - 1, d).getDay() === 5;
+      const w = DKD_TIME_TABLE[8] && DKD_TIME_TABLE[8][s2 ? "shift2" : (jumat ? "jumat1" : "senKam1")];
+      if (!w) return null;
+      let z = dkdTimeToMinutes(w[1]);
+      if (s2 && z < 12 * 60) z += 1440;
+      return [z, z + 15];
+    },
+    // Penanda "Mulai produksi" & "Selesai produksi" untuk kolom Masalah.
+    //  - Run produksi = baris-baris produksi yang menyambung. Run putus kalau ada jam
+    //    kosong LEBIH DARI 60 menit kerja (break/istirahat tidak dihitung kosong), atau
+    //    ada baris Non-Produksi (Kat. 3) di antaranya.
+    //  - Setiap run: "Mulai produksi" di jam mulainya (selalu).
+    //  - "Selesai produksi" di jam akhirnya, KECUALI berhenti pas di akhir blok, atau
+    //    blok 8 yang berhenti di dalam planned stop (normal). Run terakhir baru ditandai
+    //    setelah akhir blok itu lewat (shift masih berjalan = belum tentu berhenti).
+    // Balikan: { blokNomor: [{ urut, teks }] }
+    dekidakaTandaProduksi(container) {
+      const out = {};
+      const tglVal = (container.querySelector(".dkd-tanggal") || {}).value || "";
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(tglVal)) return out;
+      const s2 = ((container.querySelector(".dkd-shift") || {}).value || "") === "2";
+      const keUrut = (jam) => {
+        const m = /^(\d{1,2}):(\d{2})/.exec(String(jam || ""));
+        if (!m) return null;
+        const v = Number(m[1]) * 60 + Number(m[2]);
+        return s2 && v < 12 * 60 ? v + 1440 : v;
+      };
+      const teksJam = (u) => { const v = ((Math.round(u) % 1440) + 1440) % 1440; return Math.floor(v / 60) + "." + String(v % 60).padStart(2, "0"); };
+      // Blok papan dalam menit urut
+      const blok = [];
+      for (let n = 1; n <= DKD_TOTAL_BLOCKS; n++) {
+        const t = this.dekidakaGetTimesForBlock(container, n);
+        if (!t) continue;
+        const a = keUrut(t[0]); let z = keUrut(t[1]);
+        if (a == null || z == null) continue;
+        if (z <= a) z += 1440;
+        blok.push({ n, a, z });
+      }
+      if (!blok.length) return out;
+      // Interval produksi (semua baris produksi shift ini), digabung yang tumpang tindih
+      const iv = [];
+      (container._dkdProdRows || []).forEach((r) => {
+        const a = keUrut(r.jam); let z = keUrut(r.jamAkhir);
+        if (a == null) return;
+        if (z == null || z < a) z = z == null ? a : z + 1440;
+        iv.push([a, z, String(r.partNumber || "").trim().toUpperCase()]);
+      });
+      if (!iv.length) return out;
+      iv.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      const brk = typeof pjJendelaBreak === "function"
+        ? pjJendelaBreak(s2 ? "shift2" : (new Date(tglVal + "T00:00:00").getDay() === 5 ? "jumat1" : "senKam1")) : [];
+      const menitKerja = (a, z) => {
+        if (z <= a) return 0;
+        let t = z - a;
+        brk.forEach(([b1, b2]) => { const o = Math.min(z, b2) - Math.max(a, b1); if (o > 0) t -= o; });
+        return t;
+      };
+      const kat3 = container._dkdNonProd || [];
+      const run = [];
+      iv.forEach(([a, z, part]) => {
+        const akhir = run[run.length - 1];
+        if (akhir) {
+          const putusKat3 = kat3.some(([k]) => k >= akhir[1] - 0.5 && k < a);
+          if (!putusKat3 && menitKerja(akhir[1], a) <= 60) { akhir[1] = Math.max(akhir[1], z); akhir[2].push([a, z, part]); return; }
+        }
+        run.push([a, z, [[a, z, part]]]);
+      });
+      const tambah = (n, urut, teks) => { if (!n) return; (out[n] = out[n] || []).push({ urut, teks }); };
+      const ps = this.dkdPlannedStop(tglVal, s2);
+      const [ty, tm, td] = tglVal.split("-").map(Number);
+      const sekarang = (Date.now() - new Date(ty, tm - 1, td).getTime()) / 60000;
+      const blokMulai = (t) => blok.find((b) => t >= b.a && t < b.z) || blok.filter((b) => b.a > t).sort((p, q) => p.a - q.a)[0];
+      const blokSelesai = (t) => blok.find((b) => t - 1 >= b.a && t - 1 < b.z) || blok.filter((b) => b.a <= t - 1).sort((p, q) => q.a - p.a)[0];
+      const sebut = (part) => (part ? part + " " : "");
+      const dandori = container._dkdDandori || [];
+      run.forEach(([a, z, isi], i) => {
+        // Mulai: blok yang memuat jamnya; di luar blok -> blok berikutnya
+        const bm = blokMulai(a);
+        const partAwal = (isi.find((x) => x[2]) || [])[2] || "";
+        tambah(bm && bm.n, a, "Mulai produksi " + sebut(partAwal) + teksJam(a));
+        // GANTI PART di dalam run (dandori ganti part number): "Selesai produksi
+        // <part lama> <jam>" + "Mulai produksi <part baru> <jam>". Kalau ada catatan
+        // dandori (popup Dandori) di peralihan itu, jamnya pakai jam dandori:
+        // selesai = jam mulai dandori, mulai = jam selesai dandori.
+        let partNow = partAwal, segA = a, segZ = a;
+        isi.forEach(([ra, rz, rp]) => {
+          if (!rp || !partNow || rp === partNow) { if (!partNow) partNow = rp; segZ = Math.max(segZ, rz); return; }
+          const dk = dandori.filter(([da]) => da >= segA && da < rz)
+            .sort((p, q) => Math.abs(p[0] - ra) - Math.abs(q[0] - ra))[0];
+          const tSel = dk ? dk[0] : Math.min(segZ, ra), tMul = dk ? dk[1] : ra;
+          const b1 = blokSelesai(tSel), b2 = blokMulai(tMul);
+          tambah(b1 && b1.n, tSel, "Selesai produksi " + sebut(partNow) + teksJam(tSel));
+          tambah(b2 && b2.n, tMul + 0.1, "Mulai produksi " + sebut(rp) + teksJam(tMul));
+          partNow = rp; segA = ra; segZ = rz;
+        });
+        // Selesai: blok yang memuat menit terakhirnya; di luar blok -> blok sebelumnya
+        const bs = blokSelesai(z);
+        if (!bs) return;
+        const pasAkhirBlok = z === bs.z;
+        const b8Normal = bs.n === 8 && ps && z > bs.z && z <= ps[1];
+        if (pasAkhirBlok || b8Normal) return;
+        const terakhir = i === run.length - 1;
+        if (terakhir && sekarang <= bs.z) return;
+        tambah(bs.n, z, "Selesai produksi " + sebut(partNow) + teksJam(z));
+      });
+      return out;
     },
     dekidakaApplyDowntime(container) {
       const rows = container._dkdRows || [];
       let totalMenit = 0;
-      // Keterangan "Mulai produksi H.MM" di kolom Masalah: jam baris produksi PALING
-      // AWAL di shift ini (dari Input Produksi Per Jam), ditaruh di blok tempat jam itu
-      // jatuh. Shift 2: jam sebelum 12:00 = sudah lewat tengah malam (urutannya di akhir).
-      let mulai = null;
-      const s2Mulai = ((container.querySelector(".dkd-shift") || {}).value || "") === "2";
-      (container._dkdProdRows || []).forEach((r) => {
-        const m = /^(\d{1,2}):(\d{2})/.exec(String(r.jam || ""));
-        if (!m) return;
-        const menit = Number(m[1]) * 60 + Number(m[2]);
-        const urut = s2Mulai && menit < 12 * 60 ? menit + 1440 : menit;
-        if (!mulai || urut < mulai.urut) mulai = { urut, menit, teks: Number(m[1]) + "." + m[2] };
-      });
-      // Blok tempat keterangan itu ditaruh: blok yang memuat jamnya; kalau jamnya
-      // jatuh di luar blok (mis. sebelum 07:15 atau saat break) -> blok berikutnya.
-      let blokMulai = 0;
-      if (mulai) {
-        let calon = 0, calonUrut = Infinity;
-        for (let n = 1; n <= DKD_TOTAL_BLOCKS; n++) {
-          const t = this.dekidakaGetTimesForBlock(container, n);
-          if (!t) continue;
-          const a = dkdTimeToMinutes(t[0]), z = dkdTimeToMinutes(t[1]);
-          if (dkdIsMinuteInRange(mulai.menit, a, z)) { blokMulai = n; break; }
-          const aUrut = s2Mulai && a < 12 * 60 ? a + 1440 : a;
-          if (aUrut > mulai.urut && aUrut < calonUrut) { calon = n; calonUrut = aUrut; }
-        }
-        if (!blokMulai) blokMulai = calon;
-      }
+      // Keterangan otomatis "Mulai produksi H.MM" / "Selesai produksi H.MM"
+      // (lihat dekidakaTandaProduksi), ditaruh paling atas di kolom Masalah.
+      const tanda = this.dekidakaTandaProduksi(container);
       for (let n = 1; n <= DKD_TOTAL_BLOCKS; n++) {
         const masalahCell = container.querySelector(`.dkd-masalah[data-block="${n}"]`);
         const penangananCell = container.querySelector(`.dkd-penanganan[data-block="${n}"]`);
@@ -2549,8 +2654,14 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
         const startMin = dkdTimeToMinutes(times[0]);
         const endMin = dkdTimeToMinutes(times[1]);
         const matched = rows.filter((r) => r.startTime && dkdIsMinuteInRange(dkdTimeToMinutes(r.startTime), startMin, endMin));
-        const catatanMulai = mulai && n === blokMulai ? ["Mulai produksi " + mulai.teks] : [];
-        masalahCell.textContent = dkdFormatList(catatanMulai.concat(matched.map((r) => r.masalah)));
+        // Urut menurut jam: Mulai/Selesai produksi, dandori, dan downtime bercampur
+        // sesuai waktunya (dandori sesudah "Selesai produksi" di jam yang sama).
+        const s2Urut = ((container.querySelector(".dkd-shift") || {}).value || "") === "2";
+        const urutJam = (t) => { const v = dkdTimeToMinutes(String(t || "").slice(0, 5)); return s2Urut && v < 12 * 60 ? v + 1440 : v; };
+        const daftarMasalah = (tanda[n] || []).map((x) => ({ urut: x.urut, teks: x.teks }))
+          .concat(matched.map((r) => ({ urut: urutJam(r.startTime) + 0.05, teks: r.masalah })))
+          .sort((p, q) => p.urut - q.urut);
+        masalahCell.textContent = dkdFormatList(daftarMasalah.map((x) => x.teks));
         penangananCell.textContent = dkdFormatList(matched.map((r) => r.penanganan));
         if (picCell) picCell.textContent = dkdFormatList(matched.map((r) => r.pic));
         const durasi = matched.reduce((sum, r) => sum + (r.durasiMenit || 0), 0);
@@ -2784,8 +2895,14 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
         if (akhir && r[0] <= akhir[1]) akhir[1] = Math.max(akhir[1], r[1]); else gabung.push([r[0], r[1]]);
       });
       let menitAktual = 0;
+      // Planned stop akhir blok 8 termasuk "jeda" di jadwal break, tapi kalau dipakai
+      // produksi (mis. input sampai 16:00) menitnya tetap dihitung -> dikembalikan.
+      const psUrut = this.dkdPlannedStop(tglVal, s2);
+      let psA = null, psZ = null;
+      if (psUrut) { const [py, pm, pd] = tglVal.split("-").map(Number); const d0 = new Date(py, pm - 1, pd).getTime(); psA = d0 + psUrut[0] * 60000; psZ = d0 + psUrut[1] * 60000; }
       gabung.forEach(([a, z]) => {
-        const brk = typeof menitBreakDalamRentang === "function" ? menitBreakDalamRentang(new Date(a), new Date(z)) : 0;
+        let brk = typeof menitBreakDalamRentang === "function" ? menitBreakDalamRentang(new Date(a), new Date(z)) : 0;
+        if (psA != null) { const o = Math.min(z, psZ) - Math.max(a, psA); if (o > 0) brk = Math.max(0, brk - Math.round(o / 60000)); }
         menitAktual += Math.max(0, Math.round((z - a) / 60000) - brk);
       });
       container._dkdJamAktual = menitAktual;
@@ -5254,7 +5371,8 @@ function machinePage(machineKey, machineLabel, extraFields, routingMax, kategori
         else if ((wk - wa) / 60000 > 12 * 60) b.err = "Rentang " + this.pjLabelWaktu(wa) + " – " + this.pjLabelWaktu(wk) + " terlalu panjang (maks 12 jam).";
         else if (b.kat === "0") { // peringatan: baris produksi melewati batas blok Dekidaka
           const blk = this.pjBlokShift().find((x) => wa >= x.awal && wa < x.akhir);
-          if (blk && wk > blk.akhir) b.warn = "melewati batas blok Dekidaka " + blk.n + " (berakhir " + this.pjHHMM(blk.akhir) + ") — Qty dihitung di blok " + blk.n + ".";
+          const lebihB8 = blk && blk.n === 8 && wk <= new Date(blk.akhir.getTime() + 15 * 60000);   // planned stop blok 8 = normal
+          if (blk && wk > blk.akhir && !lebihB8) b.warn = "melewati batas blok Dekidaka " + blk.n + " (berakhir " + this.pjHHMM(blk.akhir) + ") — Qty dihitung di blok " + blk.n + ".";
         }
       }
     },
