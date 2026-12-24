@@ -77,6 +77,78 @@ function profilCacheSimpan(data) {
   try { localStorage.setItem("profil_cache_v1", JSON.stringify(data || null)); } catch (e) {}
 }
 
+// =========================================================
+// AKSES LEADER: hanya Input Produksi (+ halaman mesin E-0X) dan
+// Input Attendance. Halaman lain dipantulkan ke Input Produksi,
+// termasuk kalau alamatnya diketik manual, dan menu lain di sidebar
+// disembunyikan. Leader = role "leader" (atau jabatan "leader" pada
+// akun karyawan biasa) yang BUKAN admin. Role guest/viewer/supporting/
+// line punya penjaga sendiri di bawah dan tidak disentuh di sini.
+// Halaman approval-cuti tetap bisa dibuka dari link WhatsApp.
+// =========================================================
+const AKSES_LEADER_KEY = "aksesLeaderTerbatas";
+
+function halamanBolehLeader() {
+  const p = window.location.pathname.toLowerCase();
+  return p.includes("/machines/") || p.includes("input-produksi") || p.includes("input-attendance")
+    || p.includes("approval-cuti") || p.includes("login") || p.includes("reset-password");
+}
+
+function pasangTampilanLeader(aktif) {
+  try {
+    if (aktif) localStorage.setItem(AKSES_LEADER_KEY, "1"); else localStorage.removeItem(AKSES_LEADER_KEY);
+  } catch (e) {}
+  const root = document.documentElement;
+  if (!aktif) { root.classList.remove("akses-leader"); return; }
+  root.classList.add("akses-leader");
+  if (!document.getElementById("gaya-akses-leader")) {
+    const st = document.createElement("style");
+    st.id = "gaya-akses-leader";
+    st.textContent =
+      ".akses-leader .sidebar-link:not([href*='input-produksi']):not([href*='input-attendance'])," +
+      ".akses-leader .sidebar-sublink { display: none !important; }";
+    (document.head || root).appendChild(st);
+  }
+}
+
+// Ingatan dari pembukaan sebelumnya: menu langsung disembunyikan tanpa
+// sempat terlihat sekejap, sebelum profil selesai dibaca dari server.
+try { if (localStorage.getItem(AKSES_LEADER_KEY) === "1") pasangTampilanLeader(true); } catch (e) {}
+
+let _cekAksesLeader = null;
+// true = akun leader & halaman ini tidak boleh dibuka (sedang dipantulkan).
+function cekAksesLeader(session) {
+  if (_cekAksesLeader) return _cekAksesLeader;
+  _cekAksesLeader = (async () => {
+    if (!session) return false;
+    let r = "", j = "";
+    try {
+      const { data } = await supabaseClient.from("profiles").select("role,jabatan").eq("id", session.user.id).maybeSingle();
+      r = ((data && data.role) || "").toLowerCase();
+      j = ((data && data.jabatan) || "").toLowerCase();
+    } catch (e) { return false; }
+    const admin = r === "admin" || j === "admin";
+    const roleKhusus = ["guest", "viewer", "supporting", "line"].includes(r);
+    const leader = !admin && !roleKhusus && (r === "leader" || j === "leader");
+    pasangTampilanLeader(leader);
+    if (leader && !halamanBolehLeader()) {
+      window.location.replace(getBasePath() + "input-produksi.html");
+      return true;
+    }
+    return false;
+  })();
+  return _cekAksesLeader;
+}
+
+// Jalan sendiri di setiap halaman yang memuat file ini -- juga halaman
+// yang tidak memanggil requireAuth() (mis. Data Mentah).
+(async () => {
+  try {
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    if (session) await cekAksesLeader(session);
+  } catch (e) {}
+})();
+
 // Helper: pastikan user sudah login, kalau belum redirect ke login.html
 async function requireAuth() {
   const { data: { session } } = await supabaseClient.auth.getSession();
@@ -84,6 +156,7 @@ async function requireAuth() {
     window.location.href = getBasePath() + "login.html";
     return null;
   }
+  if (await cekAksesLeader(session)) return null;
   // Akun GUEST hanya boleh membuka Dashboard Exhaust & Dashboard Line. Halaman lain
   // (Input Produksi, Attendance, halaman mesin, dst) langsung dipantulkan
   // ke Dashboard Exhaust -- termasuk kalau alamatnya diketik manual.
@@ -223,6 +296,7 @@ function getBasePath() {
 }
 
 async function logout() {
+  pasangTampilanLeader(false);
   await supabaseClient.auth.signOut();
   window.location.href = getBasePath() + "login.html";
 }

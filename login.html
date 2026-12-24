@@ -257,13 +257,13 @@ function loginPage() {
       //   leader   -> Input Produksi (yang paling sering dikerjakan)
       //   operator -> Attendance (satu-satunya halaman yang boleh dibuka;
       //               kalau lewat Dashboard dulu dia cuma akan dipantulkan)
-      // Pilihan pribadi dari Pengaturan > Halaman awal (hanya admin/leader,
+      // Pilihan pribadi dari Pengaturan > Halaman awal (hanya admin,
       // dan hanya halaman yang memang boleh dibuka perannya).
       try {
         const pref = (JSON.parse(localStorage.getItem("app_pref_v1")) || {}).halamanAwal;
         const boleh = admin
           ? ["dashboard-exhaust.html","dashboard-line.html","input-produksi.html","input-attendance.html","andon.html","perencanaan-produksi.html","data-mentah.html","data-karyawan.html","data-dashboard.html"]
-          : leader ? ["dashboard-exhaust.html","input-produksi.html","input-attendance.html","andon.html"] : [];
+          : [];   // leader: selalu Input Produksi (hanya Input Produksi & Attendance yang boleh dibuka)
         if (pref && pref !== "auto" && boleh.indexOf(pref) >= 0) return pref;
       } catch (e) { /* abaikan -> pakai aturan otomatis */ }
       if (role === "guest") return "dashboard-exhaust.html"; // guest: hanya Dashboard Exhaust

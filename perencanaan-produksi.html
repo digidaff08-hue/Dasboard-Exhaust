@@ -642,7 +642,7 @@
 <script src="assets/produksi-join.js?v=20261208a"></script>
 <script src="assets/stock-balance.js?v=20261218a"></script>
 <script src="assets/plan-produksi.js?v=20261216a"></script>
-<script src="assets/loading-capacity.js?v=20261224j"></script>
+<script src="assets/loading-capacity.js?v=20261224k"></script>
 </head>
 <body>
 
@@ -1387,11 +1387,11 @@
                   </select>
                 </div>
               </div>
-              <p class="empty-state" x-show="lcLoading">Memuat data...</p>
+              <p class="empty-state" x-show="lcLoading && lcKolom.length === 0">Memuat data...</p>
               <template x-if="lcError"><div class="error-msg" x-text="lcError"></div></template>
 
               <div class="lc-baris">
-              <div class="lc-wrap" tabindex="-1" x-show="!lcLoading && lcKolom.length > 0"
+              <div class="lc-wrap" tabindex="-1" x-show="lcKolom.length > 0"
                    @keydown="lcKey($event)" @copy="lcCopy($event)" @cut="lcCut($event)" @paste="lcPaste($event)">
                 <table class="lc-tbl">
                   <thead>
@@ -1463,7 +1463,7 @@
                   </tfoot>
                 </table>
               </div>
-              <div class="lc-grafik-wrap" x-show="!lcLoading && lcKolom.length > 0"><div class="lc-grafik-isi"><canvas id="lc-grafik"></canvas></div></div>
+              <div class="lc-grafik-wrap" x-show="lcKolom.length > 0"><div class="lc-grafik-isi"><canvas id="lc-grafik"></canvas></div></div>
               </div>
             </div>
           </div>

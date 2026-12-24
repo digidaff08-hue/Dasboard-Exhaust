@@ -75,7 +75,11 @@ function loadingCapacityMixin() {
       return this.lcTeks(p ? p[this.lcKunci(k)] : null);
     },
 
+    // Ganti bulan: tabel & grafik TIDAK disembunyikan selama memuat (supaya tidak kedip);
+    // angka langsung berganti begitu data bulan baru datang. Tulisan "Memuat data..."
+    // hanya muncul saat pertama kali dibuka (tabel belum ada).
     async fetchLoadingCapacity() {
+      const tiket = (this._lcTiket = (this._lcTiket || 0) + 1);   // pilih bulan cepat berturut-turut: yang terakhir yang dipakai
       this.lcLoading = true;
       this.lcError = "";
       this.lcSel = null; this.lcEdit = null;
@@ -89,6 +93,7 @@ function loadingCapacityMixin() {
           supabaseClient.from("forecast_part_bulanan")
             .select("part_number,total_forecast,total_forecast_export").eq("periode", this.lcPeriode),
         ]);
+        if (tiket !== this._lcTiket) return;
         const gagal = kolom.error || part.error || isi.error;
         if (gagal) {
           this.lcError = /does not exist|schema cache|relation/i.test(gagal.message || "")
@@ -119,8 +124,10 @@ function loadingCapacityMixin() {
         }
         this.lcForecast = f;
       } finally {
-        this.lcLoading = false;
-        this.lcGambar();
+        if (tiket === this._lcTiket) {
+          this.lcLoading = false;
+          this.lcGambar();
+        }
       }
     },
 
