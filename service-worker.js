@@ -5,7 +5,7 @@
 // ini cuma men-cache HTML/CSS/JS-nya, bukan data produksi.
 // =========================================================
 // Naikkan versi ini tiap ada perubahan besar supaya cache lama dibuang.
-const CACHE_NAME = "v482-ganti-part";
+const CACHE_NAME = "v491-sidebar-huruf";
 
 const SHELL_FILES = [
   "/login.html",
@@ -36,6 +36,7 @@ const SHELL_FILES = [
   "/assets/produksi-join.js",
   "/assets/stock-balance.js",
   "/assets/plan-produksi.js",
+  "/assets/loading-capacity.js",
   "/assets/plan-result.js",
   "/assets/machine-page.js",
   "/assets/andon.js",
