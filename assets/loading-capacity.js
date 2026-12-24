@@ -156,9 +156,11 @@ function loadingCapacityMixin() {
         // yang sama, angka digeser ke bawah atau ke atas (tetap di dalam batangnya).
         // Potongan yang terlalu tipis untuk angka: angka tidak ditampilkan (lihat tooltip / tabel).
         const TINGGI = 12;
-        const posisiAngka = (c) => {
-          const v = c.dataset.data[c.dataIndex]; if (!v) return null;
-          const el = c.chart.getDatasetMeta(c.datasetIndex).data[c.dataIndex]; if (!el) return null;
+        const posisiAngka = (c) => hitungPosisi(c.chart, c.datasetIndex, c.dataIndex);
+        const hitungPosisi = (chart, di, i) => {
+          const c = { chart, dataIndex: i };
+          const v = chart.data.datasets[di].data[i]; if (!v) return null;
+          const el = chart.getDatasetMeta(di).data[i]; if (!el) return null;
           const atas = Math.min(el.y, el.base), bawah = Math.max(el.y, el.base);
           if (bawah - atas < TINGGI) return null;
           const tengah = (atas + bawah) / 2, h = TINGGI / 2;
@@ -212,7 +214,40 @@ function loadingCapacityMixin() {
             ctx.restore();
           },
         };
-        const plugins = [grupLabel];
+        // Angka potongan batang yang tidak muat di dalam batangnya (terlalu tipis / menabrak
+        // angka Capacity) ditulis di SAMPING KANAN batang, disusun supaya tidak saling tumpuk.
+        const angkaSamping = {
+          id: "lcSamping",
+          afterDatasetsDraw: (chart) => {
+            const ctx = chart.ctx, area = chart.chartArea;
+            ctx.save();
+            ctx.font = "bold 9px Arial"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+            for (let i = 0; i < kolom.length; i++) {
+              const daftar = [];
+              chart.data.datasets.forEach((d, di) => {
+                if (d.type !== "bar" || !chart.isDatasetVisible(di)) return;
+                const v = d.data[i]; if (!v) return;
+                if (hitungPosisi(chart, di, i)) return;              // sudah tampil di dalam batang
+                const el = chart.getDatasetMeta(di).data[i]; if (!el) return;
+                daftar.push({ v, x: el.x + el.width / 2 + 3, y: (el.y + el.base) / 2 });
+              });
+              if (!daftar.length) continue;
+              // Susun dari bawah ke atas, jarak minimal 11px antar angka.
+              daftar.sort((a, b) => b.y - a.y);
+              for (let k = 1; k < daftar.length; k++) if (daftar[k].y > daftar[k - 1].y - 11) daftar[k].y = daftar[k - 1].y - 11;
+              const lebih = daftar[0].y - (area.bottom - 5);
+              if (lebih > 0) daftar.forEach((t) => { t.y -= lebih; });
+              for (const t of daftar) {
+                const teks = String(t.v).replace(".", ",");
+                const w = ctx.measureText(teks).width;
+                ctx.fillStyle = "rgba(255,255,255,.92)"; ctx.fillRect(t.x - 1, t.y - 5.5, w + 3, 11);   // latar putih: garis tidak menimpa angka
+                ctx.fillStyle = "#000"; ctx.fillText(teks, t.x + 0.5, t.y);
+              }
+            }
+            ctx.restore();
+          },
+        };
+        const plugins = [grupLabel, angkaSamping];
         if (typeof ChartDataLabels !== "undefined") plugins.push(ChartDataLabels);
         _lcChart = new Chart(cv, {
           type: "bar",
@@ -257,7 +292,36 @@ function loadingCapacityMixin() {
     lcRedo: [],
     _lcSeret: false,
     LC_FIELD: ["capacity", "shift1", "shift2"],
-    lcJmlBaris() { return 3 + this.lcPart.length; },
+    // Baris TOTAL / WH / DOT ikut grid (bisa dipilih & di-copy), tapi tidak bisa diketik.
+    lcJmlBaris() { return 3 + this.lcPart.length + 3; },
+    lcBarisKaki(r) { const i = r - 3 - this.lcPart.length; return i >= 0 ? ["TOTAL", "WH", "DOT"][i] : null; },
+    // TOTAL = jumlah isian part di kolom itu.
+    // WH    = SUM(isian / /Jam) -- part yang /Jam-nya kosong tidak ikut.
+    // DOT   = WH <= 15 -> kosong, selain itu WH - 15.
+    // Kolom yang isiannya kosong semua -> kosong.
+    lcKaki(nm, k) {
+      let total = 0, wh = 0, ada = false;
+      for (const p of this.lcPart) {
+        const v = (this.lcIsi[p.part_number] || {})[this.lcKunci(k)];
+        if (v === null || v === undefined || v === "") continue;
+        const n = Number(v); if (!Number.isFinite(n)) continue;
+        ada = true; total += n;
+        const j = Number(p.per_jam);
+        if (p.per_jam !== null && p.per_jam !== "" && Number.isFinite(j) && j > 0) wh += n / j;
+      }
+      if (!ada) return null;
+      const bulat = (x) => Math.round(x * 100) / 100;
+      if (nm === "TOTAL") return total;
+      if (nm === "WH") return bulat(wh);
+      return wh <= 15 ? null : Math.round(wh - 15);   // DOT: bilangan bulat (dibulatkan)
+    },
+    lcKakiTeks(nm, k) {
+      const v = this.lcKaki(nm, k);
+      if (v === null) return "";
+      if (nm === "TOTAL") return this.lcTeks(v);
+      if (nm === "DOT") return String(v);
+      return v.toFixed(2).replace(".", ",");
+    },
     lcJmlKolom() { return 3 + this.lcKolom.length; },
     lcRentang() {
       const s = this.lcSel; if (!s) return null;
@@ -272,6 +336,7 @@ function loadingCapacityMixin() {
     },
     lcBisaIsiSel(r, c) {
       if (!this.lcBisaEdit()) return false;
+      if (this.lcBarisKaki(r)) return false;
       return r < 3 ? c >= 3 : (c === 0 || c >= 3);
     },
     lcSedangEdit(r, c) { const e = this.lcEdit; return !!e && e.r === r && e.c === c; },
@@ -283,6 +348,8 @@ function loadingCapacityMixin() {
         if (c < 3) return null;
         const k = this.lcKolom[c - 3]; return k ? ada(k[this.LC_FIELD[r]]) : null;
       }
+      const kaki = this.lcBarisKaki(r);
+      if (kaki) { if (c === 2) return kaki; if (c < 3) return null; const k = this.lcKolom[c - 3]; return k ? this.lcKaki(kaki, k) : null; }
       const p = this.lcPart[r - 3]; if (!p) return null;
       if (c === 0) return ada(p.per_jam);
       if (c === 1) { const v = this.lcForecast[String(p.part_number || "").trim().toUpperCase()]; return v === undefined ? null : v; }

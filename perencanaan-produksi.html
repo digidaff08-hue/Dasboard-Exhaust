@@ -530,9 +530,9 @@
   #lc-panel .lc-in:focus { outline: 2px solid #1d4ed8; outline-offset: -2px; background: #eef4ff; }
   /* Blok sel seperti Excel (sama dengan tabel Input Overtime) */
   #lc-panel .lc-wrap:focus { outline: none; }
-  #lc-panel .lc-tbl tbody { user-select: none; }
-  #lc-panel .lc-tbl tbody td.lc-pilih { box-shadow: inset 0 0 0 999px rgba(79, 70, 229, .16); }
-  #lc-panel .lc-tbl tbody td.lc-aktif { outline: 2px solid #4f46e5; outline-offset: -2px; }
+  #lc-panel .lc-tbl tbody, #lc-panel .lc-tbl tfoot { user-select: none; }
+  #lc-panel .lc-tbl td.lc-pilih { box-shadow: inset 0 0 0 999px rgba(79, 70, 229, .16); }
+  #lc-panel .lc-tbl td.lc-aktif { outline: 2px solid #4f46e5; outline-offset: -2px; }
   /* Mode pilih: kotak isian tidak bisa disentuh, klik jatuh ke sel. */
   #lc-panel .lc-in[readonly] { pointer-events: none; cursor: default; caret-color: transparent; }
   [data-theme="dark"] #lc-panel .lc-wrap { background: #fff; padding: 6px; border-radius: 8px; }
@@ -642,7 +642,7 @@
 <script src="assets/produksi-join.js?v=20261208a"></script>
 <script src="assets/stock-balance.js?v=20261218a"></script>
 <script src="assets/plan-produksi.js?v=20261216a"></script>
-<script src="assets/loading-capacity.js?v=20261224f"></script>
+<script src="assets/loading-capacity.js?v=20261224j"></script>
 </head>
 <body>
 
@@ -1447,14 +1447,16 @@
                       </tr>
                     </template>
                   </tbody>
-                  <tfoot>
-                    <template x-for="nm in ['TOTAL','WH','DOT']" :key="'lc-f-'+nm">
+                  <tfoot @mousedown="lcDown($event)" @mouseover="lcOver($event)">
+                    <template x-for="(nm, fi) in ['TOTAL','WH','DOT']" :key="'lc-f-'+nm">
                       <tr>
                         <td class="lc-kosong"></td>
                         <td class="lc-kosong"></td>
-                        <td class="lc-item" x-text="nm"></td>
+                        <td class="lc-item" :data-r="3 + lcPart.length + fi" data-c="2" :class="lcKelas(3 + lcPart.length + fi, 2)" x-text="nm"></td>
                         <template x-for="(k, ki) in lcKolom" :key="'lc-fv-'+nm+lcKunci(k)">
-                          <td class="lc-abu lc-sel" :class="[lcAwalGrup(k) ? 'lc-awal' : '', ki === lcKolom.length - 1 ? 'lc-ujung' : '']"></td>
+                          <td class="lc-abu lc-sel" :data-r="3 + lcPart.length + fi" :data-c="3 + ki"
+                              :class="[lcAwalGrup(k) ? 'lc-awal' : '', ki === lcKolom.length - 1 ? 'lc-ujung' : '', lcKelas(3 + lcPart.length + fi, 3 + ki)]"
+                              x-text="lcKakiTeks(nm, k)"></td>
                         </template>
                       </tr>
                     </template>
