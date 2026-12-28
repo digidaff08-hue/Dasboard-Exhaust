@@ -5,7 +5,27 @@
 // ini cuma men-cache HTML/CSS/JS-nya, bukan data produksi.
 // =========================================================
 // Naikkan versi ini tiap ada perubahan besar supaya cache lama dibuang.
-const CACHE_NAME = "v497-akses-leader";
+const CACHE_NAME = "v498-sw-cepat";
+// Berkas dari luar (font Google, CDN) disimpan terpisah: alamatnya
+// sudah memuat nomor versi, jadi tidak perlu dibuang tiap rilis.
+const CACHE_LUAR = "luar-v1";
+const HOST_LUAR = ["fonts.googleapis.com", "fonts.gstatic.com", "cdn.jsdelivr.net", "esm.sh"];
+
+// Halaman yang dipakai di lapangan (tablet Input Produksi). Saat
+// service worker baru dipasang, halaman ini DAN semua script/CSS yang
+// dipanggilnya (persis dengan ?v=... -nya) ikut disimpan di perangkat,
+// jadi pembukaan pertama pun tidak perlu menunggu internet.
+const HALAMAN_LAPANGAN = [
+  "/login.html",
+  "/input-produksi.html",
+  "/input-attendance.html",
+  "/machines/e-02.html",
+  "/machines/e-03.html",
+  "/machines/e-04.html",
+  "/machines/e-05.html",
+  "/machines/e-06.html",
+  "/machines/e-07.html",
+];
 
 const SHELL_FILES = [
   "/login.html",
@@ -62,52 +82,99 @@ const SHELL_FILES = [
   "/assets/vendor/pusher-8.4.0.min.js",
 ];
 
+// Ambil daftar script/CSS yang dipanggil sebuah halaman (src="..." / href="...").
+function berkasDipanggil(html, halaman) {
+  const out = new Set();
+  const re = /<(?:script|link)\b[^>]*?(?:src|href)\s*=\s*["']([^"']+)["']/gi;
+  let m;
+  while ((m = re.exec(html))) {
+    const raw = m[1];
+    if (!/\.(js|css)(\?|$)/i.test(raw)) continue;
+    try {
+      const u = new URL(raw, self.location.origin + halaman);
+      if (u.origin === self.location.origin) out.add(u.pathname + u.search);
+    } catch (e) {}
+  }
+  return [...out];
+}
+
 self.addEventListener("install", (event) => {
   self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      // pakai addAll dengan catch supaya 1 file gagal tidak gagalkan semua
-      Promise.allSettled(SHELL_FILES.map((f) => cache.add(f)))
-    )
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    // pakai allSettled supaya 1 file gagal tidak gagalkan semua
+    await Promise.allSettled(SHELL_FILES.map((f) => cache.add(f)));
+    await Promise.allSettled(HALAMAN_LAPANGAN.map(async (hal) => {
+      const res = await fetch(hal, { cache: "no-cache" });
+      if (!res.ok) return;
+      await cache.put(hal, res.clone());
+      const daftar = berkasDipanggil(await res.text(), hal);
+      await Promise.allSettled(daftar.map((b) => cache.add(new Request(b, { cache: "no-cache" }))));
+    }));
+  })());
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== CACHE_LUAR).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
 });
 
-// Strategi: network-first untuk HTML (supaya selalu dapat versi terbaru kalau
-// online), fallback ke cache kalau offline. Untuk request ke Supabase
-// (data produksi/downtime) TIDAK di-cache — harus selalu langsung ke server.
+// Strategi (supaya cepat di lapangan walau sinyal lemah):
+//  - Berkas aplikasi sendiri (HTML/JS/CSS/gambar): kalau sudah tersimpan di
+//    perangkat, LANGSUNG dipakai dari perangkat (tidak menunggu internet),
+//    sambil diam-diam mengambil versi terbaru di belakang untuk pembukaan
+//    berikutnya. Belum tersimpan -> ambil dari internet lalu disimpan.
+//    Rilis baru (CACHE_NAME naik) -> simpanan lama dibuang & diisi ulang,
+//    jadi semua berkas selalu dari versi yang sama.
+//  - Font Google & CDN (alamat berversi): disimpan sekali, dipakai seterusnya.
+//  - Request ke Supabase / Apps Script / domain lain: TIDAK disentuh sama
+//    sekali -- data produksi tetap langsung (realtime) ke server.
+function simpan(cacheNama, req, res) {
+  if (res && (res.ok && res.status === 200 && (res.type === "basic" || res.type === "cors") || res.type === "opaque")) {
+    const copy = res.clone();
+    caches.open(cacheNama).then((c) => c.put(req, copy)).catch(() => {});
+  }
+  return res;
+}
+
 self.addEventListener("fetch", (event) => {
-  const url = new URL(event.request.url);
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
 
-  // Jangan campur tangan request ke Supabase / domain lain
-  if (url.origin !== self.location.origin) return;
-  if (event.request.method !== "GET") return;
-
-  event.respondWith(
-    // cache: "no-cache" -> selalu tanya server dulu (bukan memakai salinan lama di cache browser/aplikasi terinstal)
-    fetch(event.request, { cache: "no-cache" })
-      .then((response) => {
-        // Cuma simpan respons sukses penuh (200). Dulu halaman error (404/500)
-        // ikut tersimpan dan bisa muncul saat offline; respons 206 (partial,
-        // mis. file .stl dimuat sebagian) juga bikin cache.put() error.
-        if (response.ok && response.status === 200 && response.type === "basic") {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
-        }
-        return response;
-      })
-      .catch(() =>
-        caches.match(event.request).then((cached) => cached || Response.error())
+  // Font Google & CDN berversi: pakai simpanan, ambil dari internet hanya sekali.
+  if (url.origin !== self.location.origin) {
+    if (!HOST_LUAR.includes(url.hostname)) return;   // Supabase dll: tidak disentuh
+    event.respondWith(
+      caches.open(CACHE_LUAR).then((c) => c.match(req)).then((ada) =>
+        ada || fetch(req).then((res) => simpan(CACHE_LUAR, req, res))
       )
-  );
+    );
+    return;
+  }
+  if (url.pathname === "/service-worker.js") return;
+
+  // Ambil versi terbaru dari server (di belakang layar kalau sudah ada simpanan).
+  // cache: "no-cache" -> selalu tanya server, bukan salinan lama di cache browser.
+  const baru = fetch(req, { cache: "no-cache" }).then((res) => simpan(CACHE_NAME, req, res));
+  event.waitUntil(baru.then(() => {}, () => {}));
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const ada = await cache.match(req);
+    if (ada) return ada;                       // langsung dari perangkat, tidak menunggu internet
+    try {
+      return await baru;
+    } catch (e) {
+      // Offline & belum ada simpanan persis: coba versi lain dari alamat yang sama
+      // (mis. halaman mesin dibuka dengan ?tab=...).
+      const mirip = await cache.match(req, { ignoreSearch: true });
+      return mirip || Response.error();
+    }
+  })());
 });
 
 // Notifikasi Andon diketuk -> buka / fokuskan halaman Andon
